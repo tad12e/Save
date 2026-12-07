@@ -4,8 +4,7 @@ import React from "react";
 import {
   YouTubeLogo,
   SpotifyLogo,
-  ChromeLogo,
-  SafariLogo,
+
   RedditLogo,
   GitHubLogo,
   XLogo,
@@ -20,8 +19,7 @@ import {
 const appsRow1 = [
   { name: "YouTube", Logo: YouTubeLogo },
   { name: "Spotify", Logo: SpotifyLogo },
-  { name: "Chrome", Logo: ChromeLogo },
-  { name: "Safari", Logo: SafariLogo },
+
   { name: "Reddit", Logo: RedditLogo },
   { name: "GitHub", Logo: GitHubLogo },
   { name: "X / Twitter", Logo: XLogo },
@@ -49,7 +47,7 @@ export default function SaveAnythingMarquee() {
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-container-low border border-surface-container-high mb-6 shadow-2xs">
             <span className="material-symbols-outlined text-[16px] text-amber-600">extension</span>
             <span className="font-geist text-[11px] uppercase tracking-wider text-on-surface font-semibold">
-              UNIVERSAL 1-CLICK BROWSER CAPTURE & MOBILE SHARE SHEET
+              YAZEM WEB VAULT + PLANNED BROWSER EXTENSIONS
             </span>
           </div>
 
@@ -59,7 +57,7 @@ export default function SaveAnythingMarquee() {
               Save anything from anywhere.
             </h2>
             <p className="font-inter text-sm md:text-base text-on-surface-variant leading-relaxed">
-              Websites, research papers, YouTube videos, X threads, code repos, and e-commerce deals. Save ingests any format from any source with zero fidelity loss.
+              Organize websites, research papers, video links, social posts, and product pages in Yazem. Edge and Firefox extensions are planned for launch.
             </p>
           </div>
 

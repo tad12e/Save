@@ -3,26 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { APP_ROUTES } from "../lib/routes";
-import {
-  EdgeLogo,
-  ChromeLogo,
-  AppleLogo,
-  AndroidLogo,
-  PrivacyChoicesIcon,
-  GitHubLogo,
-  XLogo,
-} from "./BrandLogos";
+import { EdgeLogo, PrivacyChoicesIcon, GitHubLogo, XLogo } from "./BrandLogos";
 
 export default function Footer() {
-  const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-
-  const handleSubscribe = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !email.includes("@")) return;
-    setSubscribed(true);
-  };
 
   return (
     <footer className="w-full bg-gradient-to-b from-[#E8F2FD] via-[#85B8F6] via-35% to-[#1E64D8] pt-12 sm:pt-16 pb-10 relative overflow-hidden text-blue-950">
@@ -51,35 +35,9 @@ export default function Footer() {
                 </p>
               </div>
 
-              {subscribed ? (
-                <div className="p-3 rounded-full bg-white/90 border border-white text-xs font-geist font-semibold text-blue-950 inline-flex items-center gap-2 shadow-xs">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>You&apos;re subscribed to the Yazem Dispatch!</span>
-                </div>
-              ) : (
-                <form
-                  onSubmit={handleSubscribe}
-                  className="flex items-center bg-white border border-white/80 rounded-full p-1.5 shadow-sm max-w-sm focus-within:ring-2 focus-within:ring-blue-300 transition-all"
-                >
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    required
-                    className="flex-1 bg-transparent px-3.5 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 font-inter focus:outline-hidden"
-                  />
-                  <button
-                    type="submit"
-                    aria-label="Subscribe to newsletter"
-                    className="w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex items-center justify-center transition-all shadow-xs shrink-0 cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">
-                      arrow_forward
-                    </span>
-                  </button>
-                </form>
-              )}
+              <p className="text-xs text-blue-900/80 font-medium">
+                Newsletter sign-up is not available yet.
+              </p>
             </div>
           </div>
 
@@ -106,27 +64,19 @@ export default function Footer() {
                   >
                     <span>Pricing</span>
                     <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-white/90 text-blue-900 shadow-2xs">
-                      $2.60
+                      Pending
                     </span>
                   </a>
                 </li>
                 <li>
                   <a
-                    href="#download"
+                    href="#platforms"
                     className="text-blue-950 font-medium hover:text-white transition-colors inline-flex items-center gap-1.5"
                   >
-                    <span>Extension</span>
+                    <span>Browser Extensions</span>
                     <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-white/80 text-blue-900 shadow-2xs">
-                      Alt+S
+                      Planned
                     </span>
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="#mobile"
-                    className="text-blue-950 font-medium hover:text-white transition-colors inline-block"
-                  >
-                    Mobile Apps
                   </a>
                 </li>
               </ul>
@@ -139,45 +89,16 @@ export default function Footer() {
               </span>
               <ul className="space-y-2.5">
                 <li>
-                  <a
-                    href="https://microsoftedge.microsoft.com/addons"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-blue-950 font-semibold hover:text-white transition-colors inline-flex items-center gap-1.5"
-                  >
+                  <div className="text-blue-950 font-medium inline-flex items-center gap-1.5">
                     <EdgeLogo size={13} />
-                    <span>Microsoft Edge</span>
-                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-white/90 text-blue-900 shadow-2xs">
-                      MV3
-                    </span>
-                  </a>
+                    <span>Microsoft Edge — planned</span>
+                  </div>
                 </li>
                 <li>
-                  <a
-                    href="#download"
-                    className="text-blue-950 font-medium hover:text-white transition-colors inline-flex items-center gap-1.5"
-                  >
-                    <ChromeLogo size={13} />
-                    <span>Chrome Store</span>
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="#mobile"
-                    className="text-blue-950 font-medium hover:text-white transition-colors inline-flex items-center gap-1"
-                  >
-                    <AppleLogo size={12} className="text-blue-950" />
-                    <span>iOS Flutter</span>
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="#mobile"
-                    className="text-blue-950 font-medium hover:text-white transition-colors inline-flex items-center gap-1"
-                  >
-                    <AndroidLogo size={12} className="text-blue-950" />
-                    <span>Android</span>
-                  </a>
+                  <div className="text-blue-950 font-medium inline-flex items-center gap-1.5">
+                    <span className="w-[13px] text-center font-bold">F</span>
+                    <span>Firefox — planned</span>
+                  </div>
                 </li>
               </ul>
             </div>
@@ -215,12 +136,7 @@ export default function Footer() {
                     Google Sheets
                   </a>
                 </li>
-                <li>
-                  <div className="inline-flex items-center gap-1.5 text-blue-950 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Status 99.9%</span>
-                  </div>
-                </li>
+
               </ul>
             </div>
 

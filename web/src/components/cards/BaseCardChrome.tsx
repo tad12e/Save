@@ -204,7 +204,7 @@ interface CardFooterChromeProps {
   onOpenDetail: (clip: ClipItem) => void;
   onDelete: (clipId: string) => void;
   onSync?: (clip: ClipItem, destType: string) => void;
-  isSynced?: boolean;
+  isQueued?: boolean;
 }
 
 export const CardFooterChrome: React.FC<CardFooterChromeProps> = ({
@@ -213,8 +213,9 @@ export const CardFooterChrome: React.FC<CardFooterChromeProps> = ({
   onOpenDetail,
   onDelete,
   onSync,
-  isSynced = false,
+  isQueued = false,
 }) => {
+  const isExportPending = isQueued || clip.exportStatus === 'pending' || clip.exportStatus === 'processing';
   const sourceApp = clip.sourceApp || 'Web App';
   const isMobileApp = sourceApp.includes('Mobile');
   const sourceLabel = sourceApp.replace('Chrome Extension', 'Chrome').replace('Mobile Share Sheet', 'Mobile');
@@ -243,6 +244,11 @@ export const CardFooterChrome: React.FC<CardFooterChromeProps> = ({
                 <span>{dest === 'google_sheets' ? 'Sheets' : dest === 'notion' ? 'Notion' : dest}</span>
               </span>
             ))}
+            {onSync && isExportPending && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">
+                Queued
+              </span>
+            )}
           </div>
         ) : onSync ? (
           <button
@@ -252,16 +258,16 @@ export const CardFooterChrome: React.FC<CardFooterChromeProps> = ({
               onSync(clip, 'notion');
             }}
             className={`px-2 py-0.5 rounded-full text-[10px] font-mono border transition-all cursor-pointer flex items-center gap-1 ${
-              isSynced
-                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30 font-bold'
+              isExportPending
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold'
                 : isDark
                   ? 'bg-[#181818] border-[#2B2B2B] text-[#888888] hover:text-white hover:border-[#3FE769]/50'
                   : 'bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
             }`}
-            title="1-Tap Sync to Notion"
+            title="Queue export to Notion"
           >
-            {isSynced ? <Check className="w-2.5 h-2.5" /> : <Send className="w-2.5 h-2.5" />}
-            <span>{isSynced ? 'Synced!' : 'Sync'}</span>
+            <Send className="w-2.5 h-2.5" />
+            <span>{isExportPending ? 'Queued' : 'Sync'}</span>
           </button>
         ) : null}
 

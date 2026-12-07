@@ -127,36 +127,7 @@ class SpotifyAdapter(BaseDestinationAdapter):
         """Fetches up to 50 playlists belonging to or followed by the user."""
         token = self._get_valid_token(destination)
         if not token:
-            # Fallback default simulated playlists for dev mode
-            return [
-                {
-                    'id': 'clipper_tracks_default',
-                    'name': '🎧 Clipper Tracks (Default)',
-                    'description': 'Universal Save web clips & songs',
-                    'total_tracks': 18,
-                    'image_url': 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=120&auto=format&fit=crop&q=80',
-                    'uri': 'spotify:playlist:clipper_tracks_default',
-                    'external_url': 'https://open.spotify.com/playlist/clipper_tracks_default',
-                },
-                {
-                    'id': 'liked_songs_virtual',
-                    'name': '❤️ Liked Songs / Favorites',
-                    'description': 'Saved into your personal Liked Songs library',
-                    'total_tracks': 142,
-                    'image_url': '',
-                    'uri': 'spotify:user:me:collection',
-                    'external_url': 'https://open.spotify.com/collection/tracks',
-                },
-                {
-                    'id': 'coding_focus_playlist',
-                    'name': '💻 Coding & Deep Work Focus',
-                    'description': 'Instrumental, Synthwave & Ambient Beats',
-                    'total_tracks': 45,
-                    'image_url': 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=120&auto=format&fit=crop&q=80',
-                    'uri': 'spotify:playlist:coding_focus_playlist',
-                    'external_url': 'https://open.spotify.com/playlist/coding_focus',
-                },
-            ]
+            return []
 
         code, data = self._make_spotify_request('GET', 'me/playlists?limit=50', token)
         if code != 200 or 'items' not in data:
@@ -183,16 +154,7 @@ class SpotifyAdapter(BaseDestinationAdapter):
         """Creates a new playlist on the user's Spotify account."""
         token = self._get_valid_token(destination)
         if not token:
-            # Simulated creation for dev mode
-            new_id = f'spotify_pl_{int(timezone.now().timestamp())}'
-            return {
-                'id': new_id,
-                'name': name,
-                'description': description,
-                'total_tracks': 0,
-                'uri': f'spotify:playlist:{new_id}',
-                'external_url': f'https://open.spotify.com/playlist/{new_id}',
-            }
+            return None
 
         payload = {
             'name': name,
@@ -219,21 +181,7 @@ class SpotifyAdapter(BaseDestinationAdapter):
 
         token = self._get_valid_token(destination)
         if not token:
-            # Fallback simulated search result for dev mode
-            clean_q = query.strip()
-            return [
-                {
-                    'id': 'simulated_track_1',
-                    'name': clean_q.title(),
-                    'artists': 'Featured Artist',
-                    'album': 'Single Album',
-                    'album_art': 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=120&auto=format&fit=crop&q=80',
-                    'uri': 'spotify:track:simulated_track_1',
-                    'external_url': f'https://open.spotify.com/search/{urllib.parse.quote(clean_q)}',
-                    'preview_url': '',
-                    'duration_ms': 210000,
-                }
-            ]
+            return []
 
         encoded_q = urllib.parse.quote(query.strip())
         code, data = self._make_spotify_request('GET', f'search?q={encoded_q}&type=track&limit={limit}', token)
@@ -266,8 +214,7 @@ class SpotifyAdapter(BaseDestinationAdapter):
         """Appends a track URI to a Spotify playlist."""
         token = self._get_valid_token(destination)
         if not token:
-            logger.info('Simulated track %s added to Spotify playlist %s (Dev mode)', track_uri, playlist_id)
-            return True
+            return False
 
         payload = {'uris': [track_uri]}
         code, _ = self._make_spotify_request('POST', f'playlists/{playlist_id}/tracks', token, payload)
@@ -277,8 +224,7 @@ class SpotifyAdapter(BaseDestinationAdapter):
         """Saves a track directly into user's Liked Songs library."""
         token = self._get_valid_token(destination)
         if not token:
-            logger.info('Simulated track %s added to Spotify Liked Songs (Dev mode)', track_id)
-            return True
+            return False
 
         payload = {'ids': [track_id]}
         code, _ = self._make_spotify_request('PUT', 'me/tracks', token, payload)
@@ -346,12 +292,15 @@ class SpotifyAdapter(BaseDestinationAdapter):
 
         # Route 1: Liked Songs Library
         if target_playlist_id in ('liked', 'liked_songs', 'Favorites', 'Liked Songs'):
-            if track_id:
-                self.save_track_to_library(destination, track_id)
+            if not track_id or not self.save_track_to_library(destination, track_id):
+                return ExportResult(
+                    success=False,
+                    error='Spotify did not confirm saving this track to Liked Songs.',
+                )
             return ExportResult(
                 success=True,
                 external_url=external_url,
-                external_id=track_id or '',
+                external_id=track_id,
             )
 
         # Route 2: Specific or Default Playlist
@@ -381,7 +330,6 @@ class SpotifyAdapter(BaseDestinationAdapter):
                 )
 
         return ExportResult(
-            success=True,
-            external_url=external_url,
-            external_id=track_id or '',
+            success=False,
+            error='Spotify did not confirm adding this track to a playlist.',
         )

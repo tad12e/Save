@@ -6,6 +6,7 @@ from rest_framework.test import APIClient
 from rest_framework import status
 
 from apps.clips.models import Clip
+from apps.destinations.models import Destination
 from apps.clips.services.audio_recognizer import AudioRecognizer
 from apps.clips.services.source_detector import detect_source_platform, extract_external_job_url, detect_embedded_resources
 from apps.clips.services.url import hash_url, normalise_url
@@ -68,6 +69,62 @@ class ClipIngestionTestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['status'], 'pending')
         self.assertTrue(Clip.objects.filter(user=self.user).exists())
+
+    @patch('apps.clips.tasks.process_clip.delay')
+    def test_export_clip_queues_only_to_own_active_destination(self, delay_mock):
+        destination = Destination.objects.create(
+            user=self.user,
+            provider='notion',
+            name='My Notion',
+            is_active=True,
+        )
+        clip = Clip.objects.create(
+            user=self.user,
+            url='https://example.com/article',
+            url_hash='hash_export_test_1',
+            title='Saved article',
+        )
+
+        response = self.client.post(
+            f'/api/clips/{clip.id}/export/',
+            {'destination_id': str(destination.id)},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(response.data['status'], 'pending')
+        delay_mock.assert_called_once_with(str(clip.id))
+        clip.refresh_from_db()
+        self.assertEqual(clip.destination_id, destination.id)
+
+    def test_export_clip_rejects_another_users_destination(self):
+        other_user = User.objects.create_user(
+            email='other_clipper@save.app',
+            name='Other Clipper',
+            password='password123',
+        )
+        destination = Destination.objects.create(
+            user=other_user,
+            provider='notion',
+            name='Private Notion',
+            is_active=True,
+        )
+        clip = Clip.objects.create(
+            user=self.user,
+            url='https://example.com/private-clip',
+            url_hash='hash_export_test_2',
+            title='Private clip',
+        )
+
+        response = self.client.post(
+            f'/api/clips/{clip.id}/export/',
+            {'destination_id': str(destination.id)},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        clip.refresh_from_db()
+        self.assertIsNone(clip.destination_id)
 
     def test_deadline_reminders_task(self):
         # Create clip with deadline tomorrow

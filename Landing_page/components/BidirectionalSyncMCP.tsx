@@ -13,10 +13,10 @@ export default function BidirectionalSyncMCP() {
             Bi-Directional Schema Pipelines
           </span>
           <h2 className="font-geist text-3xl sm:text-4xl lg:text-5xl font-semibold text-on-surface tracking-tight">
-            From clip to structured database in sub-100ms.
+            Connect your saved clips to the tools you use.
           </h2>
           <p className="font-inter text-sm md:text-base text-on-surface-variant mt-4 leading-relaxed">
-            Save does not imprison your knowledge in a proprietary silo. It maps incoming bookmarks straight into your team’s existing Notion, Google Sheets, and Airtable tables.
+            Yazem keeps your saved links in your vault and can export clips to connected services such as Notion, Google Sheets, and Airtable where those integrations are configured.
           </p>
         </div>
 
@@ -25,7 +25,7 @@ export default function BidirectionalSyncMCP() {
           {/* Left: Visual Data Pipeline Flow (7 Cols) */}
           <div className="lg:col-span-7 bg-white rounded-[24px] border border-surface-container-high p-6 md:p-8 space-y-5 shadow-xs">
             <h3 className="font-geist text-lg font-semibold text-on-surface">
-              Live Relational Schema Dispatch
+              Example Export Workflow
             </h3>
 
             <div className="space-y-4">
@@ -42,7 +42,7 @@ export default function BidirectionalSyncMCP() {
                     POST /v1/vault/clip {"{\"url\": \"arxiv.org/abs/2401.001\"}"}
                   </div>
                 </div>
-                <span className="text-xs font-code text-emerald-600 font-semibold">Captured</span>
+                <span className="text-xs font-code text-slate-500 font-semibold">Example</span>
               </div>
 
               {/* Connecting Indicator */}
@@ -63,7 +63,7 @@ export default function BidirectionalSyncMCP() {
                     Intent: &quot;learn&quot; | Category: &quot;AI Research&quot;
                   </div>
                 </div>
-                <span className="text-xs font-code text-emerald-600 font-semibold">32ms</span>
+                <span className="text-xs font-code text-slate-500 font-semibold">Preview</span>
               </div>
 
               {/* Connecting Indicator */}
@@ -79,10 +79,10 @@ export default function BidirectionalSyncMCP() {
                       <NotionLogo size={18} className="shrink-0" />
                       <span>Notion Database</span>
                     </span>
-                    <span className="text-emerald-600 font-code font-semibold">Synced</span>
+                    <span className="text-slate-500 font-code font-semibold">Connect first</span>
                   </div>
                   <p className="text-[11px] text-outline font-code">
-                    Appends to &quot;Research Vault&quot; with summary block
+                    Example target: &quot;Research Vault&quot; with summary block
                   </p>
                 </div>
 
@@ -92,10 +92,10 @@ export default function BidirectionalSyncMCP() {
                       <GoogleSheetsLogo size={18} className="shrink-0" />
                       <span>Google Sheets Table</span>
                     </span>
-                    <span className="text-emerald-600 font-code font-semibold">Synced</span>
+                    <span className="text-slate-500 font-code font-semibold">Connect first</span>
                   </div>
                   <p className="text-[11px] text-outline font-code">
-                    Row: [Date, Title, ArXiv ID, Action_Status]
+                    Example row: [Date, Title, ArXiv ID, Action_Status]
                   </p>
                 </div>
               </div>
@@ -106,7 +106,7 @@ export default function BidirectionalSyncMCP() {
           <div className="lg:col-span-5 bg-white text-on-surface rounded-[24px] border border-surface-container-high p-6 md:p-8 space-y-6 shadow-xs">
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-code text-indigo-700 shadow-2xs">
               <ClaudeLogo size={16} className="shrink-0" />
-              <span>Model Context Protocol (MCP) Active</span>
+              <span>MCP setup required</span>
             </div>
 
             <div>
@@ -114,7 +114,7 @@ export default function BidirectionalSyncMCP() {
                 Claude Desktop & Cursor Ready
               </h3>
               <p className="font-inter text-xs sm:text-sm text-on-surface-variant leading-relaxed">
-                Connect Claude Desktop, Cursor, and custom agent swarms straight to your Save vault. Natural language queries can instantly interrogate, organize, and write to your bookmarks.
+                The MCP server can be configured with Claude Desktop or Cursor to query and organize a Yazem vault. Availability depends on server setup and account configuration.
               </p>
             </div>
 

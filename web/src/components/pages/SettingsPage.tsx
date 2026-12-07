@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DestinationConfig } from '../../types';
 import { BrandIcon } from '../BrandIcons';
-import { getStoredPrivacyMode, saveStoredPrivacyMode } from '../../lib/storage';
+
 import { 
   fetchSpotifyPlaylists, 
   createSpotifyPlaylist, 
@@ -13,6 +13,7 @@ import {
   saveCategoryRoutingRules,
   fetchUserSettingsBackend,
   updateUserSettingsBackend,
+  setDefaultDestinationBackend,
   UserSettingsData,
   SpotifyPlaylist, 
   SpotifyTrack 
@@ -50,44 +51,37 @@ import {
   Play,
   X,
   ChevronDown,
-  Eye,
-  EyeOff,
   Lock
 } from 'lucide-react';
 
 interface SettingsPageProps {
   destinations: DestinationConfig[];
   setDestinations: React.Dispatch<React.SetStateAction<DestinationConfig[]>>;
+  accountKey?: string | null;
   theme?: 'terminal' | 'dark' | 'light';
 }
 
 export type ConfirmationMode = 'auto' | 'confirm' | 'always_ask';
 
-const defaultDemoTracks: SpotifyTrack[] = [
-  {
-    id: 'demo_track_1',
-    name: 'Silhouettes (I, II & III)',
-    artists: 'Floating Points',
-    album: 'Elaenia (2015) • 10:42',
-    album_art: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCJXDtxz4yI1D7S4yz41XsEvoiK6Hz0hVYfuIdOPR_LIfFAYPCOUSEBShAFGpH4uyqxNxz_XUU5NLveJjYRLwkHgEidMTJxXTWe63yuu7FBkuOhUAkUfKxj5uAK9b_ksT56dq-kDvF4uzyaa1u_40tGxCNmnGxp3yJQpzqXGfySLARhnGpQqAECZZqUcAIl4O9xdBEVhKjd5yHONcU4gGNgMAqWFfjt4gYqPIPGhWXDZszkSWK4xxAgCw',
-    uri: 'spotify:track:demo_track_1',
-    duration_ms: 642000,
-    external_url: 'https://open.spotify.com'
-  },
-  {
-    id: 'demo_track_2',
-    name: 'Nespole',
-    artists: 'Floating Points',
-    album: 'Elaenia (2015) • 5:08',
-    album_art: 'https://lh3.googleusercontent.com/aida-public/AB6AXuApmwDx2LFsoTGe5g950OTYHaycS_LqfmyLlEfcfqzQ-LCPj0dz4yYX6jQeB7WPqQRf8wv9XlPC9u066Q1GNH0I79X-llqddtftO0q3_dEsI3KugfaHu2X4xGr-tGR_aSwa01wk_Nqx2lt2Tc_KL7cP35hnEC8u0JEkEvoQmBwHmi0b9hkpSg431Evsu7M2a16LxdB3yrZSRMXi6pcqPu1-sAKm6wHzeacz-qHO5EmXXzo79JZVpdJXfw',
-    uri: 'spotify:track:demo_track_2',
-    duration_ms: 308000,
-    external_url: 'https://open.spotify.com'
-  }
-];
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDestinations, theme = 'dark' }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDestinations, accountKey = null, theme = 'dark' }) => {
   const isDark = theme === 'dark' || theme === 'terminal';
+  const getAccountSetting = (key: string) => {
+    if (!accountKey) return null;
+    try {
+      return localStorage.getItem(`clipper_account:${encodeURIComponent(accountKey)}:${key}`);
+    } catch {
+      return null;
+    }
+  };
+  const setAccountSetting = (key: string, value: string) => {
+    if (!accountKey) return;
+    try {
+      localStorage.setItem(`clipper_account:${encodeURIComponent(accountKey)}:${key}`, value);
+    } catch (error) {
+      console.warn('Could not save account preference locally:', error);
+    }
+  };
   const [activeSection, setActiveSection] = useState<'general' | 'destinations' | 'routing' | 'music' | 'privacy' | 'ai'>('general');
 
   const scrollToSection = (sectionId: 'general' | 'destinations' | 'routing' | 'music' | 'privacy' | 'ai') => {
@@ -121,16 +115,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
   const [defaultDestId, setDefaultDestId] = useState<string>(
     destinations.find(d => d.isDefault)?.id || destinations[0]?.id || ''
   );
-  const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => getStoredPrivacyMode());
+  const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => getAccountSetting('privacy_mode') !== 'false');
   const [confirmationMode, setConfirmationMode] = useState<ConfirmationMode>(() => {
-    return (localStorage.getItem('clipper_confirmation_mode') as ConfirmationMode) || 'confirm';
+    return (getAccountSetting('confirmation_mode') as ConfirmationMode) || 'confirm';
   });
   const [simulatedClipToast, setSimulatedClipToast] = useState<string | null>(null);
 
   // Category Routing Rules State
   const [categoryRules, setCategoryRules] = useState<Record<string, string>>(() => {
     try {
-      const stored = localStorage.getItem('clipper_category_rules');
+      const stored = getAccountSetting('category_rules');
       return stored ? JSON.parse(stored) : {
         article: '',
         job: '',
@@ -146,21 +140,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
 
   // Music & Playlist Configuration State
   const [musicProvider, setMusicProvider] = useState<'spotify' | 'youtube_music'>(() => {
-    return (localStorage.getItem('clipper_music_provider') as 'spotify' | 'youtube_music') || 'spotify';
+    return (getAccountSetting('music_provider') as 'spotify' | 'youtube_music') || 'spotify';
   });
   const [musicPlaylist, setMusicPlaylist] = useState<string>(() => {
-    return localStorage.getItem('clipper_music_playlist') || 'default';
+    return getAccountSetting('music_playlist') || 'default';
   });
   const [musicAutoAdd, setMusicAutoAdd] = useState<boolean>(() => {
-    return localStorage.getItem('clipper_music_auto_add') !== 'false';
+    return getAccountSetting('music_auto_add') !== 'false';
   });
 
   const defaultExtractionPrompt = 'Extract core metadata strictly as valid JSON: {"title": "{page_title}", "company_or_author": "string", "published_date": "ISO8601", "summary_bullet_points": ["max 3 items"], "category": "auto-classified"}. Discard marketing cookies and affiliate query tags.';
   const [aiExtractionPrompt, setAiExtractionPrompt] = useState<string>(() => {
-    return localStorage.getItem('clipper_ai_extraction_prompt') || defaultExtractionPrompt;
+    return getAccountSetting('ai_extraction_prompt') || defaultExtractionPrompt;
   });
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [discardToast, setDiscardToast] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -172,7 +167,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
       const current = aiExtractionPrompt;
       const updated = current.substring(0, start) + variableName + current.substring(end);
       setAiExtractionPrompt(updated);
-      localStorage.setItem('clipper_ai_extraction_prompt', updated);
+      setAccountSetting('ai_extraction_prompt', updated);
       setTimeout(() => {
         textarea.focus();
         textarea.setSelectionRange(start + variableName.length, start + variableName.length);
@@ -180,7 +175,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
     } else {
       const updated = aiExtractionPrompt ? `${aiExtractionPrompt} ${variableName}` : variableName;
       setAiExtractionPrompt(updated);
-      localStorage.setItem('clipper_ai_extraction_prompt', updated);
+      setAccountSetting('ai_extraction_prompt', updated);
     }
   };
 
@@ -193,7 +188,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
 
   // Spotify Test Search Widget State
-  const [songSearchQuery, setSongSearchQuery] = useState('Floating Points - Elaenia');
+  const [songSearchQuery, setSongSearchQuery] = useState('');
   const [songSearchResults, setSongSearchResults] = useState<SpotifyTrack[]>([]);
   const [searchingSong, setSearchingSong] = useState(false);
   const [addingTrackId, setAddingTrackId] = useState<string | null>(null);
@@ -201,9 +196,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
 
   // Spotify API Key Config Toggle
   const [showApiKeys, setShowApiKeys] = useState(false);
-  const [spotifyClientIdInput, setSpotifyClientIdInput] = useState(() => localStorage.getItem('clipper_spotify_client_id') || '');
-  const [spotifyClientSecretInput, setSpotifyClientSecretInput] = useState(() => localStorage.getItem('clipper_spotify_client_secret') || '');
-  const [showSecretPassword, setShowSecretPassword] = useState(false);
+  const [spotifyClientIdInput, setSpotifyClientIdInput] = useState(() => getAccountSetting('spotify_client_id') || '');
 
   // Load playlists on mount or when provider is spotify
   const loadPlaylists = async () => {
@@ -271,20 +264,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
     if (!pendingProviderSwitch) return;
     const target = pendingProviderSwitch;
     setSwitchingProviderLoading(true);
-    setMusicProvider(target);
-    localStorage.setItem('clipper_music_provider', target);
 
-    // Sync default music provider with Django backend
-    await setMusicProviderBackend(target);
-    setSwitchingProviderLoading(false);
-    setPendingProviderSwitch(null);
+    try {
+      const saved = await setMusicProviderBackend(target);
+      if (!saved) throw new Error('The server did not confirm this provider change.');
 
-    const targetName = target === 'youtube_music' ? 'YouTube Music' : 'Spotify';
-    setTrackActionFeedback(`Primary music destination successfully switched to ${targetName}!`);
-    if (target === 'spotify') {
-      loadPlaylists();
+      setMusicProvider(target);
+      setAccountSetting('music_provider', target);
+      setPendingProviderSwitch(null);
+
+      const targetName = target === 'youtube_music' ? 'YouTube Music' : 'Spotify';
+      setTrackActionFeedback(`Primary music destination switched to ${targetName}.`);
+      if (target === 'spotify') loadPlaylists();
+    } catch (error) {
+      setTrackActionFeedback(error instanceof Error ? error.message : 'Could not switch music provider.');
+    } finally {
+      setSwitchingProviderLoading(false);
+      setTimeout(() => setTrackActionFeedback(null), 4000);
     }
-    setTimeout(() => setTrackActionFeedback(null), 4000);
   };
 
   const handleConnectSpotifyOAuth = async () => {
@@ -295,60 +292,79 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
       actionType: 'create',
       targetResourceName: 'Playlist: Clipper Tracks (Default)'
     });
-    if (res && res.auth_url) {
-      window.location.href = res.auth_url;
-    } else {
-      setTrackActionFeedback('Spotify connected in Local Development / Demo Mode!');
-      loadPlaylists();
+    if (!res?.auth_url) {
+      setTrackActionFeedback('Spotify OAuth is not configured. No connection was created.');
       setTimeout(() => setTrackActionFeedback(null), 4000);
+      return;
     }
+    window.location.href = res.auth_url;
   };
 
   useEffect(() => {
-    fetchCategoryRoutingRules().then(rules => {
-      if (rules) {
-        setCategoryRules(prev => ({ ...prev, ...rules }));
-        localStorage.setItem('clipper_category_rules', JSON.stringify(rules));
-      }
-    });
+    let cancelled = false;
+    const storedRules = getAccountSetting('category_rules');
+    const defaultRules = { article: '', job: '', tool: '', scholarship: '', event: '', recipe: '' };
 
-    // Load full user preferences from Django backend
-    fetchUserSettingsBackend().then(settings => {
-      if (!settings) return;
-      if (settings.confirmation_mode) {
-        setConfirmationMode(settings.confirmation_mode);
-        localStorage.setItem('clipper_confirmation_mode', settings.confirmation_mode);
-      }
-      if (settings.music_provider) {
-        setMusicProvider(settings.music_provider);
-        localStorage.setItem('clipper_music_provider', settings.music_provider);
-      }
-      if (settings.music_target_playlist_id) {
-        setMusicPlaylist(settings.music_target_playlist_id);
-        localStorage.setItem('clipper_music_playlist', settings.music_target_playlist_id);
-      }
-      if (typeof settings.music_auto_add === 'boolean') {
-        setMusicAutoAdd(settings.music_auto_add);
-        localStorage.setItem('clipper_music_auto_add', String(settings.music_auto_add));
-      }
-      if (settings.spotify_client_id !== undefined) {
-        setSpotifyClientIdInput(settings.spotify_client_id);
-        localStorage.setItem('clipper_spotify_client_id', settings.spotify_client_id);
-      }
-      if (settings.spotify_client_secret !== undefined) {
-        setSpotifyClientSecretInput(settings.spotify_client_secret);
-        localStorage.setItem('clipper_spotify_client_secret', settings.spotify_client_secret);
-      }
-      if (typeof settings.privacy_mode === 'boolean') {
-        setIsPrivacyMode(settings.privacy_mode);
-        saveStoredPrivacyMode(settings.privacy_mode);
-      }
-      if (settings.ai_extraction_prompt) {
-        setAiExtractionPrompt(settings.ai_extraction_prompt);
-        localStorage.setItem('clipper_ai_extraction_prompt', settings.ai_extraction_prompt);
-      }
-    });
-  }, []);
+    try {
+      setCategoryRules(storedRules ? JSON.parse(storedRules) : defaultRules);
+    } catch {
+      setCategoryRules(defaultRules);
+    }
+    setDefaultDestId(
+      getAccountSetting('default_destination_id') ||
+      destinations.find(destination => destination.isDefault)?.id ||
+      destinations[0]?.id || ''
+    );
+    setIsPrivacyMode(getAccountSetting('privacy_mode') !== 'false');
+    setConfirmationMode((getAccountSetting('confirmation_mode') as ConfirmationMode) || 'confirm');
+    setMusicProvider((getAccountSetting('music_provider') as 'spotify' | 'youtube_music') || 'spotify');
+    setMusicPlaylist(getAccountSetting('music_playlist') || 'default');
+    setMusicAutoAdd(getAccountSetting('music_auto_add') !== 'false');
+    setSpotifyClientIdInput(getAccountSetting('spotify_client_id') || '');
+    setAiExtractionPrompt(getAccountSetting('ai_extraction_prompt') || defaultExtractionPrompt);
+
+    if (accountKey) {
+      fetchCategoryRoutingRules().then(rules => {
+        if (cancelled || !rules) return;
+        setCategoryRules(prev => ({ ...prev, ...rules }));
+        setAccountSetting('category_rules', JSON.stringify(rules));
+      });
+
+      fetchUserSettingsBackend().then(settings => {
+        if (cancelled || !settings) return;
+        if (settings.confirmation_mode) {
+          setConfirmationMode(settings.confirmation_mode);
+          setAccountSetting('confirmation_mode', settings.confirmation_mode);
+        }
+        if (settings.music_provider) {
+          setMusicProvider(settings.music_provider);
+          setAccountSetting('music_provider', settings.music_provider);
+        }
+        if (settings.music_target_playlist_id) {
+          setMusicPlaylist(settings.music_target_playlist_id);
+          setAccountSetting('music_playlist', settings.music_target_playlist_id);
+        }
+        if (typeof settings.music_auto_add === 'boolean') {
+          setMusicAutoAdd(settings.music_auto_add);
+          setAccountSetting('music_auto_add', String(settings.music_auto_add));
+        }
+        if (settings.spotify_client_id !== undefined) {
+          setSpotifyClientIdInput(settings.spotify_client_id);
+          setAccountSetting('spotify_client_id', settings.spotify_client_id);
+        }
+        if (typeof settings.privacy_mode === 'boolean') {
+          setIsPrivacyMode(settings.privacy_mode);
+          setAccountSetting('privacy_mode', String(settings.privacy_mode));
+        }
+        if (settings.ai_extraction_prompt) {
+          setAiExtractionPrompt(settings.ai_extraction_prompt);
+          setAccountSetting('ai_extraction_prompt', settings.ai_extraction_prompt);
+        }
+      });
+    }
+
+    return () => { cancelled = true; };
+  }, [accountKey]);
 
   const handleCategoryRuleChange = (categoryKey: string, destId: string) => {
     const updated = {
@@ -356,55 +372,55 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
       [categoryKey]: destId
     };
     setCategoryRules(updated);
-    localStorage.setItem('clipper_category_rules', JSON.stringify(updated));
+    setAccountSetting('category_rules', JSON.stringify(updated));
     saveCategoryRoutingRules(updated);
   };
 
   const handleConfirmationModeChange = (mode: ConfirmationMode) => {
     setConfirmationMode(mode);
-    localStorage.setItem('clipper_confirmation_mode', mode);
+    setAccountSetting('confirmation_mode', mode);
     updateUserSettingsBackend({ confirmation_mode: mode });
   };
 
   const handleMusicPlaylistChange = (playlistId: string) => {
     setMusicPlaylist(playlistId);
-    localStorage.setItem('clipper_music_playlist', playlistId);
+    setAccountSetting('music_playlist', playlistId);
     updateUserSettingsBackend({ music_target_playlist_id: playlistId });
   };
 
   const handleMusicAutoAddChange = (checked: boolean) => {
     setMusicAutoAdd(checked);
-    localStorage.setItem('clipper_music_auto_add', String(checked));
+    setAccountSetting('music_auto_add', String(checked));
     updateUserSettingsBackend({ music_auto_add: checked });
   };
 
   const handlePrivacyModeChange = (checked: boolean) => {
     setIsPrivacyMode(checked);
-    saveStoredPrivacyMode(checked);
+    setAccountSetting('privacy_mode', String(checked));
     updateUserSettingsBackend({ privacy_mode: checked });
   };
 
   const handleDiscardChanges = () => {
-    setIsPrivacyMode(getStoredPrivacyMode());
-    const storedConf = (localStorage.getItem('clipper_confirmation_mode') as ConfirmationMode) || 'confirm';
+    setIsPrivacyMode(getAccountSetting('privacy_mode') !== 'false');
+    const storedConf = (getAccountSetting('confirmation_mode') as ConfirmationMode) || 'confirm';
     setConfirmationMode(storedConf);
 
     try {
-      const storedRules = localStorage.getItem('clipper_category_rules');
+      const storedRules = getAccountSetting('category_rules');
       if (storedRules) setCategoryRules(JSON.parse(storedRules));
     } catch {
       // ignore
     }
 
-    setMusicProvider((localStorage.getItem('clipper_music_provider') as 'spotify' | 'youtube_music') || 'spotify');
-    setMusicPlaylist(localStorage.getItem('clipper_music_playlist') || 'default');
-    setMusicAutoAdd(localStorage.getItem('clipper_music_auto_add') !== 'false');
+    setMusicProvider((getAccountSetting('music_provider') as 'spotify' | 'youtube_music') || 'spotify');
+    setMusicPlaylist(getAccountSetting('music_playlist') || 'default');
+    setMusicAutoAdd(getAccountSetting('music_auto_add') !== 'false');
 
     const defaultPrompt = 'Extract core metadata strictly as valid JSON: {"title": "{page_title}", "company_or_author": "string", "published_date": "ISO8601", "summary_bullet_points": ["max 3 items"], "category": "auto-classified"}. Discard marketing cookies and affiliate query tags.';
-    setAiExtractionPrompt(localStorage.getItem('clipper_ai_extraction_prompt') || defaultPrompt);
+    setAiExtractionPrompt(getAccountSetting('ai_extraction_prompt') || defaultPrompt);
 
     const defaultDest = destinations.find(d => d.isDefault);
-    if (defaultDest) setDefaultDestId(defaultDest.id);
+    setDefaultDestId(getAccountSetting('default_destination_id') || defaultDest?.id || destinations[0]?.id || '');
 
     setDiscardToast('Unsaved changes discarded. Reverted to active synced preferences.');
     setTimeout(() => setDiscardToast(null), 3500);
@@ -412,44 +428,45 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
 
   const handleSaveSettings = async () => {
     setIsSavingSettings(true);
+    setSaveError(null);
+    setSavedSuccess(false);
 
-    saveStoredPrivacyMode(isPrivacyMode);
-    localStorage.setItem('clipper_confirmation_mode', confirmationMode);
-    localStorage.setItem('clipper_category_rules', JSON.stringify(categoryRules));
-    localStorage.setItem('clipper_music_provider', musicProvider);
-    localStorage.setItem('clipper_music_playlist', musicPlaylist);
-    localStorage.setItem('clipper_music_auto_add', String(musicAutoAdd));
-    localStorage.setItem('clipper_spotify_client_id', spotifyClientIdInput);
-    localStorage.setItem('clipper_spotify_client_secret', spotifyClientSecretInput);
-    localStorage.setItem('clipper_ai_extraction_prompt', aiExtractionPrompt);
+    try {
+      const [rulesResult, settingsResult] = await Promise.all([
+        saveCategoryRoutingRules(categoryRules),
+        updateUserSettingsBackend({
+          confirmation_mode: confirmationMode,
+          music_provider: musicProvider,
+          music_target_playlist_id: musicPlaylist,
+          music_auto_add: musicAutoAdd,
+          spotify_client_id: spotifyClientIdInput,
+          privacy_mode: isPrivacyMode,
+          ai_extraction_prompt: aiExtractionPrompt,
+        }),
+      ]);
+      if (!rulesResult || !settingsResult) {
+        throw new Error('The server did not confirm saving all preferences.');
+      }
+      if (defaultDestId) await setDefaultDestinationBackend(defaultDestId);
 
-    // Save category rules and all user settings to backend database concurrently
-    await Promise.all([
-      saveCategoryRoutingRules(categoryRules),
-      updateUserSettingsBackend({
-        confirmation_mode: confirmationMode,
-        music_provider: musicProvider,
-        music_target_playlist_id: musicPlaylist,
-        music_auto_add: musicAutoAdd,
-        spotify_client_id: spotifyClientIdInput,
-        spotify_client_secret: spotifyClientSecretInput,
-        privacy_mode: isPrivacyMode,
-        ai_extraction_prompt: aiExtractionPrompt,
-      })
-    ]);
+      setAccountSetting('privacy_mode', String(isPrivacyMode));
+      setAccountSetting('confirmation_mode', confirmationMode);
+      setAccountSetting('category_rules', JSON.stringify(categoryRules));
+      setAccountSetting('music_provider', musicProvider);
+      setAccountSetting('music_playlist', musicPlaylist);
+      setAccountSetting('music_auto_add', String(musicAutoAdd));
+      setAccountSetting('spotify_client_id', spotifyClientIdInput);
+      setAccountSetting('ai_extraction_prompt', aiExtractionPrompt);
+      setAccountSetting('default_destination_id', defaultDestId);
 
-    setDestinations(prev =>
-      prev.map(d => ({
-        ...d,
-        isDefault: d.id === defaultDestId
-      }))
-    );
-
-    setTimeout(() => {
-      setIsSavingSettings(false);
+      setDestinations(prev => prev.map(d => ({ ...d, isDefault: d.id === defaultDestId })));
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
-    }, 450);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save settings.');
+    } finally {
+      setIsSavingSettings(false);
+    }
   };
 
   return (
@@ -463,7 +480,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
                 className={`text-[22px] md:text-[24px] font-semibold tracking-tight ${isDark ? 'text-white' : 'text-[#0F172A]'}`}
                 style={{ fontFamily: 'Outfit, sans-serif' }}
               >
-                Clipper Settings &amp; System Preferences
+                Yazem Settings &amp; Preferences
               </h1>
               <p className={`text-sm ${isDark ? 'text-[#878787]' : 'text-slate-600'}`}>
                 Configure browser extension latency, automated destination routing, music sinks, and AI extraction heuristics.
@@ -475,7 +492,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
                 : 'bg-white border-[#E2E8F0] text-slate-600 shadow-xs'
             }`}>
               <CheckCircle2 className={`w-4 h-4 ${isDark ? 'text-[#3FE769]' : 'text-[#2D6A4F]'}`} />
-              <span className="text-xs font-medium">Settings Synced • v2.4</span>
+              <span className="text-xs font-medium">Account settings</span>
             </div>
           </section>
 
@@ -775,7 +792,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
               }`}>
                 ★ Default
               </span>
-              <span className="hidden sm:inline"> • Press </span>
+              <span className="hidden sm:inline"> • Preview with </span>
               <kbd
                 className={`hidden sm:inline px-1.5 py-0.5 rounded font-mono text-[11px] border ${
                   isDark ? 'bg-[#1E1E1E] border-[#333] text-stone-200' : 'bg-white border-slate-300 text-slate-700'
@@ -783,20 +800,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
               >
                 ⌘S
               </kbd>
-              <span className="hidden sm:inline"> anywhere on web to test</span>
+              <span className="hidden sm:inline"> to see the configured prompt behavior</span>
             </div>
           </div>
           <button
             type="button"
             onClick={() => {
-              const defaultName = destinations.find(d => d.id === defaultDestId)?.name || 'Default Vault';
-              if (confirmationMode === 'auto') {
-                setSimulatedClipToast(`⚡ Auto Mode: Web clip saved instantly to "${defaultName}" with 0ms delay!`);
-              } else if (confirmationMode === 'confirm') {
-                setSimulatedClipToast(`👆 Confirm Mode: Destination bar popped — "Save to ${defaultName}?" [Confirmed]`);
-              } else {
-                setSimulatedClipToast(`📋 Always Ask: Full destination triage modal opened for "${defaultName}"!`);
-              }
+              setSimulatedClipToast('Preview only. No clip was saved and no browser extension was contacted.');
               setTimeout(() => setSimulatedClipToast(null), 3800);
             }}
             className={`border px-3.5 py-2 rounded-lg text-xs font-medium shadow-xs flex-shrink-0 transition-all flex items-center gap-1.5 cursor-pointer ${
@@ -806,7 +816,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
             }`}
           >
             <Play className={`w-3.5 h-3.5 ${isDark ? 'fill-[#3FE769] text-[#3FE769]' : 'fill-[#2D6A4F] text-[#2D6A4F]'}`} />
-            <span>Simulate Clip</span>
+            <span>Preview</span>
           </button>
         </div>
 
@@ -888,12 +898,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
                   key={d.id}
                   onClick={() => {
                     setDefaultDestId(d.id);
-                    setDestinations(prev =>
-                      prev.map(item => ({
-                        ...item,
-                        isDefault: item.id === d.id
-                      }))
-                    );
+                    setSaveError(null);
+                    setSavedSuccess(false);
                   }}
                   className={`h-14 px-4 rounded-xl flex items-center justify-between cursor-pointer transition-all ${
                     isSelected
@@ -1395,7 +1401,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
                   value={spotifyClientIdInput}
                   onChange={(e) => {
                     setSpotifyClientIdInput(e.target.value);
-                    localStorage.setItem('clipper_spotify_client_id', e.target.value);
+                    setAccountSetting('spotify_client_id', e.target.value);
                   }}
                   placeholder="sp_live_9941a8fd204eb"
                   className={`h-9 px-3 rounded-lg font-mono text-xs focus:outline-none transition-colors ${
@@ -1405,37 +1411,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
                   }`}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <label className={`text-xs font-medium ${isDark ? 'text-stone-300' : 'text-slate-700'}`}>
-                  SPOTIFY_CLIENT_SECRET
-                </label>
-                <div className="relative flex items-center">
-                  <input
-                    type={showSecretPassword ? 'text' : 'password'}
-                    value={spotifyClientSecretInput}
-                    onChange={(e) => {
-                      setSpotifyClientSecretInput(e.target.value);
-                      localStorage.setItem('clipper_spotify_client_secret', e.target.value);
-                    }}
-                    placeholder="secret_live_masked_token_key"
-                    className={`w-full h-9 px-3 pr-9 rounded-lg font-mono text-xs focus:outline-none transition-colors ${
-                      isDark
-                        ? 'bg-[#181818] border border-[#2B2B2B] text-white focus:border-[#3FE769]'
-                        : 'bg-white border border-slate-300 text-slate-800 focus:border-[#2D6A4F]'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSecretPassword(!showSecretPassword)}
-                    className={`absolute right-2.5 cursor-pointer transition-colors ${
-                      isDark ? 'text-stone-400 hover:text-white' : 'text-slate-400 hover:text-slate-600'
-                    }`}
-                    title={showSecretPassword ? 'Hide Secret' : 'Show Secret'}
-                  >
-                    {showSecretPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
+              <p className={`sm:col-span-2 text-[11px] leading-relaxed ${isDark ? 'text-stone-400' : 'text-slate-500'}`}>
+                Spotify OAuth secrets are managed by the server and are never requested or stored in this browser.
+              </p>
             </div>
           )}
         </div>
@@ -1575,7 +1553,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
                   type="text"
                   value={songSearchQuery}
                   onChange={(e) => setSongSearchQuery(e.target.value)}
-                  placeholder="Search any song, artist, or album (e.g. Floating Points - Elaenia)..."
+                  placeholder="Search songs, artists, or albums..."
                   className={`w-full h-9 pl-9 pr-3 rounded-lg text-xs focus:outline-none transition-colors ${
                     isDark
                       ? 'bg-[#181818] border border-[#2B2B2B] text-white focus:border-[#3FE769]'
@@ -1600,7 +1578,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
 
           {/* Song Result Rows (Live API results or Stitch Demo preview) */}
           <div className="flex flex-col gap-2 pt-1">
-            {(songSearchResults.length > 0 ? songSearchResults : defaultDemoTracks).map((track) => (
+            {songSearchResults.length === 0 && (
+              <p className={`text-xs py-3 ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>
+                {songSearchQuery.trim() ? 'No Spotify results found. Connect Spotify and try another search.' : 'Search Spotify to see real track results here.'}
+              </p>
+            )}
+            {songSearchResults.map((track) => (
               <div
                 key={track.id}
                 className={`flex items-center justify-between p-2.5 rounded-lg border transition-all ${
@@ -1877,15 +1860,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
             : 'bg-white/95 border-[#E2E8F0] text-slate-600'
         }`}
       >
-        <div className="flex items-center gap-2.5 text-xs min-w-0">
+        <div className="flex items-center gap-2 text-xs min-w-0">
           <span
             className={`w-2 h-2 rounded-full flex-shrink-0 ${
-              savedSuccess
+              saveError
+                ? 'bg-rose-500'
+                : savedSuccess
                 ? isDark ? 'bg-[#3FE769]' : 'bg-[#2D6A4F]'
                 : isDark ? 'bg-[#3FE769] animate-pulse' : 'bg-[#2D6A4F]'
             }`}
           />
-          {savedSuccess ? (
+          {saveError ? (
+            <span role="alert" className="font-medium text-rose-400 truncate">{saveError}</span>
+          ) : savedSuccess ? (
             <span
               className={`font-semibold flex items-center gap-1.5 truncate ${
                 isDark ? 'text-[#3FE769]' : 'text-[#2D6A4F]'
@@ -1901,9 +1888,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ destinations, setDes
           ) : (
             <>
               <span className="hidden md:inline truncate">
-                Changes apply automatically across Web App, Chrome Extension, and Mobile App • All sync caches warm
+                Preferences are saved to this account when you choose Save All Settings.
               </span>
-              <span className="md:hidden truncate">Changes ready to sync</span>
+              <span className="md:hidden truncate">Save changes to this account</span>
             </>
           )}
         </div>

@@ -85,7 +85,9 @@ export interface ClipItem {
   createdAt: string;
   sourceApp: string; // 'Chrome Extension' | 'Mobile Share Sheet' | 'Web App'
   syncedTo: DestinationType[];
-  storageMode: StorageMode; // 'cloud' (Server Storage) | 'local' (Local/Offline Storage)
+  exportStatus?: 'pending' | 'processing' | 'done' | 'failed' | 'skipped';
+  exportError?: string;
+  storageMode: StorageMode; // 'cloud' (server storage) | 'local' (this browser)
   pageId?: string; // Assigned custom page ID
   faviconUrl?: string;
   extractedData?: {

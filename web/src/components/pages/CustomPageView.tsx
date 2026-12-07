@@ -47,7 +47,7 @@ import {
 } from 'lucide-react';
 import { PolymorphicClipCard } from '../cards/PolymorphicClipCard';
 import { ClipCinemaViewer } from '../cards/ClipCinemaViewer';
-import { updateClipBackend } from '../../lib/api';
+import { updateClipBackend, deleteClipBackend } from '../../lib/api';
 
 interface CustomPageViewProps {
   page: CustomPageConfig;
@@ -60,7 +60,7 @@ interface CustomPageViewProps {
   onDeletePage?: (pageId: string) => void;
   onOpenCreatePageModal?: () => void;
   onOpenCreateSubPage?: (parentPage: CustomPageConfig) => void;
-  onSendToDestination?: (clip: ClipItem, destType: string) => void;
+  onSendToDestination?: (clip: ClipItem, destType: string) => boolean | void | Promise<boolean | void>;
   theme?: 'terminal' | 'dark' | 'light';
 }
 
@@ -102,7 +102,7 @@ export const CustomPageView: React.FC<CustomPageViewProps> = ({
   const [storageFilter, setStorageFilter] = useState<'all' | 'cloud' | 'local'>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'columns' | 'list'>('grid');
   const [cinemaClip, setCinemaClip] = useState<ClipItem | null>(null);
-  const [syncedState, setSyncedState] = useState<Record<string, boolean>>({});
+  const [queuedState, setQueuedState] = useState<Record<string, boolean>>({});
 
   // Vault Import Modal states
   const [showVaultModal, setShowVaultModal] = useState(false);
@@ -138,7 +138,9 @@ export const CustomPageView: React.FC<CustomPageViewProps> = ({
 
   // Extract all unique tags and intents from clips in this space
   const allTags = Array.from(new Set(pageClips.flatMap(c => c.tags || [])));
-  const availableIntents = Array.from(new Set(pageClips.map(c => c.intent).filter(Boolean)));
+  const availableIntents: string[] = Array.from(new Set(
+    pageClips.map(c => c.intent).filter((intent): intent is string => typeof intent === 'string' && intent.length > 0)
+  ));
 
   // Available clips from total vault that are NOT yet directly in this space
   const availableVaultClips = clips.filter(clip => clip.pageId !== page.id);
@@ -184,22 +186,28 @@ export const CustomPageView: React.FC<CustomPageViewProps> = ({
     setClips(prev => prev.map(c => c.id === clipId ? { ...c, isFavorite: !c.isFavorite } : c));
   };
 
-  const handleDeleteClip = (clipId: string) => {
-    setClips(prev => prev.filter(c => c.id !== clipId));
-    if (cinemaClip && cinemaClip.id === clipId) {
-      setCinemaClip(null);
+  const handleDeleteClip = async (clipId: string) => {
+    const clip = clips.find(item => item.id === clipId);
+    if (!clip) return;
+    if (clip.storageMode !== 'local') {
+      try {
+        await deleteClipBackend(clipId);
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : 'Could not delete this clip.');
+        return;
+      }
     }
+    setClips(prev => prev.filter(item => item.id !== clipId));
+    if (cinemaClip?.id === clipId) setCinemaClip(null);
   };
 
-  const handleExportClick = (clip: ClipItem, destType: string) => {
-    if (onSendToDestination) {
-      onSendToDestination(clip, destType);
-      const key = `${clip.id}_${destType}`;
-      setSyncedState(prev => ({ ...prev, [key]: true }));
-      setTimeout(() => {
-        setSyncedState(prev => ({ ...prev, [key]: false }));
-      }, 2000);
-    }
+  const handleExportClick = async (clip: ClipItem, destType: string) => {
+    if (!onSendToDestination) return;
+    const accepted = await onSendToDestination(clip, destType);
+    if (accepted === false) return;
+    const key = `${clip.id}_${destType}`;
+    setQueuedState(prev => ({ ...prev, [key]: true }));
+    setTimeout(() => setQueuedState(prev => ({ ...prev, [key]: false })), 4000);
   };
 
   const handleAddClipToThisPage = async (clipId: string) => {
@@ -809,7 +817,7 @@ export const CustomPageView: React.FC<CustomPageViewProps> = ({
                   onOpenDetail={(c) => setCinemaClip(c)}
                   onDelete={handleDeleteClip}
                   onSync={(c) => handleExportClick(c, 'notion')}
-                  isSynced={Boolean(syncedState[`${clip.id}_notion`])}
+                  isQueued={Boolean(queuedState[`${clip.id}_notion`])}
                   customPages={customPages}
                   layoutMode="grid"
                 />
@@ -828,7 +836,7 @@ export const CustomPageView: React.FC<CustomPageViewProps> = ({
                   onOpenDetail={(c) => setCinemaClip(c)}
                   onDelete={handleDeleteClip}
                   onSync={(c) => handleExportClick(c, 'notion')}
-                  isSynced={Boolean(syncedState[`${clip.id}_notion`])}
+                  isQueued={Boolean(queuedState[`${clip.id}_notion`])}
                   customPages={customPages}
                   layoutMode="list"
                 />
@@ -847,7 +855,7 @@ export const CustomPageView: React.FC<CustomPageViewProps> = ({
                   onOpenDetail={(c) => setCinemaClip(c)}
                   onDelete={handleDeleteClip}
                   onSync={(c) => handleExportClick(c, 'notion')}
-                  isSynced={Boolean(syncedState[`${clip.id}_notion`])}
+                  isQueued={Boolean(queuedState[`${clip.id}_notion`])}
                   customPages={customPages}
                   layoutMode="grid"
                 />
@@ -865,7 +873,7 @@ export const CustomPageView: React.FC<CustomPageViewProps> = ({
           onClose={() => setCinemaClip(null)}
           onNavigate={(c) => setCinemaClip(c)}
           destinations={destinations}
-          onSendToDestination={onSendToDestination || (() => {})}
+          onSendToDestination={onSendToDestination || (() => false)}
           onToggleStorage={handleToggleClipStorage}
           onToggleFavorite={handleToggleFavorite}
           onDeleteClip={handleDeleteClip}

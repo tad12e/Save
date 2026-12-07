@@ -48,6 +48,8 @@ import {
   convertBackendPageToConfig,
   fetchClipsBackend,
   fetchClipsDashboardBackend,
+  fetchCurrentUserBackend,
+  queueClipExportBackend,
   type BackendDashboardData
 } from './lib/api';
 import { INITIAL_DIGEST } from './data/mockData';
@@ -55,12 +57,18 @@ import { CheckCircle, Zap, X } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<string>(() => {
-    const hash = window.location.hash.replace('#', '').toLowerCase();
+    const [hashPath, hashQuery = ''] = window.location.hash.replace(/^#\/?/, '').split('?');
+    const hash = hashPath.toLowerCase();
+    const hashParams = new URLSearchParams(hashQuery);
+    const searchParams = new URLSearchParams(window.location.search);
+    const hasOAuthResult = ['oauth_success', 'oauth_error'].some(
+      key => hashParams.has(key) || searchParams.has(key)
+    );
     if (hash === 'feed') return 'feed';
     if (hash === 'clips') return 'clips';
     if (hash === 'settings') return 'settings';
     if (hash === 'analytics') return 'analytics';
-    if (hash === 'connections' || window.location.search.includes('oauth_success')) return 'connections';
+    if (hash === 'connections' || hasOAuthResult) return 'connections';
     return 'dashboard';
   });
 
@@ -100,7 +108,7 @@ export default function App() {
         setAuthInitialMode('SIGNUP');
         setShowAuthModal(true);
         if (search.includes('plan=pro') || hash.includes('plan=pro')) {
-          setToastMessage('Creating account with Save Pro ($2.60/mo) plan.');
+          setToastMessage('Yazem Pro plan details will be available when finalized.');
         }
       } else if (isLogin) {
         setAuthInitialMode('SIGNIN');
@@ -168,142 +176,140 @@ export default function App() {
   const [createPageParent, setCreatePageParent] = useState<CustomPageConfig | null>(null);
   const [showMusicRadarModal, setShowMusicRadarModal] = useState(false);
   const [showBulkImportModal, setShowBulkImportModal] = useState(false);
-  const [currentUser, setCurrentUser] = useState<{ name: string; email: string } | null>(() => {
-    try {
-      const storedUser = localStorage.getItem('clipper_user');
-      return storedUser ? JSON.parse(storedUser) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [currentUser, setCurrentUser] = useState<{ id?: string | number; name: string; email: string } | null>(null);
+  const [workspaceLoadedFor, setWorkspaceLoadedFor] = useState<string | null>(null);
   const [selectedPageForNewClip, setSelectedPageForNewClip] = useState<string | undefined>(undefined);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [dashboardData, setDashboardData] = useState<BackendDashboardData | null>(null);
 
-  // Storage State
-  const [destinations, setDestinations] = useState<DestinationConfig[]>(() => getStoredDestinations());
-  const [clips, setClips] = useState<ClipItem[]>(() => getStoredClips());
-  const [jobs, setJobs] = useState<JobCard[]>(() => getStoredJobs());
-  const [logs, setLogs] = useState<ConnectionSyncLog[]>(() => getStoredLogs());
-  const [customPages, setCustomPages] = useState<CustomPageConfig[]>(() => getStoredCustomPages());
+  // Private workspace state is hydrated only after the stored session is verified.
+  const [destinations, setDestinations] = useState<DestinationConfig[]>([]);
+  const [clips, setClips] = useState<ClipItem[]>([]);
+  const [jobs, setJobs] = useState<JobCard[]>([]);
+  const [logs, setLogs] = useState<ConnectionSyncLog[]>([]);
+  const [customPages, setCustomPages] = useState<CustomPageConfig[]>([]);
 
-  // Fetch real destinations, clips, custom pages & dashboard from Django backend on mount
   useEffect(() => {
-    async function loadBackendData() {
-      const [backendDestResult, backendClips, backendPages, backendDashboard, backendLogsResult] = await Promise.all([
-        fetchDestinationsBackend(),
-        fetchClipsBackend(),
-        fetchCustomPagesBackend(),
-        fetchClipsDashboardBackend(),
-        fetchDestinationLogsBackend(),
-      ]);
+    let cancelled = false;
+    const storedToken = localStorage.getItem('clipper_access_token');
 
-      const backendDestList = Array.isArray(backendDestResult)
-        ? backendDestResult
-        : (backendDestResult && Array.isArray((backendDestResult as any).data) ? (backendDestResult as any).data : null);
-
-      if (backendDashboard) {
-        setDashboardData(backendDashboard);
-        if (backendDashboard.user?.email) {
-          setCurrentUser(prev => ({
-            name: backendDashboard.user?.name || prev?.name || backendDashboard.user?.email.split('@')[0] || 'User',
-            email: backendDashboard.user?.email || prev?.email || '',
-          }));
-        }
-      }
-
-      // Strictly use live database clips from Django backend
-      let liveClips: ClipItem[] = clips;
-      if (backendClips && Array.isArray(backendClips)) {
-        setClips(backendClips);
-        liveClips = backendClips;
-      }
-
-      // Sync destinations strictly with true live backend status from Django
-      if (backendDestList && Array.isArray(backendDestList)) {
-        const defaultBackend = backendDestList.find((b: any) => b.is_default);
-
-        setDestinations(prev => {
-          return prev.map(localDest => {
-            if (localDest.id === 'dest_save_vault' || localDest.type === 'custom_db') {
-              const match = backendDestList.find((b: any) => b.provider === 'custom_db' || b.id === localDest.id);
-              const isConnected = Boolean(match && match.is_active);
-              return {
-                ...localDest,
-                connected: isConnected,
-                status: isConnected ? 'active' : 'disconnected',
-                isDefault: match ? Boolean(match.is_default) : false,
-                itemsSyncedCount: liveClips.length,
-              };
-            }
-
-            const match = backendDestList.find((b: any) => 
-              b.id === localDest.id || b.provider === localDest.type || b.name.toLowerCase() === localDest.name.toLowerCase()
-            );
-            if (match && match.is_active) {
-              const isThisDefault = defaultBackend ? match.id === defaultBackend.id : match.is_default;
-              const syncedCount = liveClips.filter(c => Array.isArray(c.syncedTo) && c.syncedTo.includes(match.provider)).length;
-              return {
-                ...localDest,
-                id: match.id,
-                isDefault: Boolean(isThisDefault),
-                connected: true,
-                status: 'active',
-                itemsSyncedCount: syncedCount,
-                targetResourceName: match.config?.target_resource_name || localDest.targetResourceName
-              };
-            }
-
-            // Strictly disconnected if not in backend database
-            return {
-              ...localDest,
-              isDefault: false,
-              connected: false,
-              status: 'disconnected',
-              itemsSyncedCount: 0,
-            };
-          });
-        });
-      } else {
-        // If backend returned error or unauthenticated, disconnect all destinations
-        setDestinations(prev => prev.map(d => ({
-          ...d,
-          connected: false,
-          isDefault: false,
-          status: 'disconnected',
-          itemsSyncedCount: 0
-        })));
-      }
-
-      // Load custom pages/workspaces from backend
-      if (backendPages && Array.isArray(backendPages) && backendPages.length > 0) {
-        const converted = backendPages.map(convertBackendPageToConfig);
-        setCustomPages(prev => {
-          const map = new Map<string, CustomPageConfig>();
-          prev.forEach(p => map.set(p.slug || p.id, p));
-          converted.forEach(p => map.set(p.slug || p.id, p));
-          return Array.from(map.values());
-        });
-      }
-
-      // Sync real persistent destination logs from Django PostgreSQL backend
-      if (backendLogsResult && Array.isArray(backendLogsResult.data)) {
-        setLogs(backendLogsResult.data);
-      } else if (backendLogsResult && backendLogsResult.status === 401) {
-        setLogs([]);
-      }
+    if (!storedToken) {
+      localStorage.removeItem('clipper_user');
+      return;
     }
-    loadBackendData();
+
+    fetchCurrentUserBackend().then(user => {
+      if (cancelled) return;
+      if (!user?.id || !user?.email) {
+        localStorage.removeItem('clipper_access_token');
+        localStorage.removeItem('clipper_refresh_token');
+        localStorage.removeItem('clipper_user');
+        setCurrentUser(null);
+        return;
+      }
+      localStorage.setItem('clipper_user', JSON.stringify(user));
+      setCurrentUser(user);
+    });
+
+    return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    if (!currentUser) {
+      setWorkspaceLoadedFor(null);
+      setDestinations([]);
+      setClips([]);
+      setJobs([]);
+      setLogs([]);
+      setCustomPages([]);
+      setDashboardData(null);
+      return;
+    }
 
-  // LocalStorage Persistence Effect
-  useEffect(() => { saveStoredDestinations(destinations); }, [destinations]);
-  useEffect(() => { saveStoredClips(clips); }, [clips]);
-  useEffect(() => { saveStoredJobs(jobs); }, [jobs]);
-  useEffect(() => { saveStoredLogs(logs); }, [logs]);
-  useEffect(() => { saveStoredCustomPages(customPages); }, [customPages]);
+    const accountKey = String(currentUser.id ?? currentUser.email.toLowerCase());
+    let cancelled = false;
+    setWorkspaceLoadedFor(null);
+    const cachedClips = getStoredClips(accountKey);
+    setDestinations(getStoredDestinations(accountKey));
+    setClips(cachedClips);
+    setJobs(getStoredJobs(accountKey));
+    setLogs(getStoredLogs(accountKey));
+    setCustomPages(getStoredCustomPages(accountKey));
+
+    async function loadBackendData() {
+      try {
+        const [backendDestResult, backendClips, backendPages, backendDashboard, backendLogsResult] = await Promise.all([
+          fetchDestinationsBackend(),
+          fetchClipsBackend(),
+          fetchCustomPagesBackend(),
+          fetchClipsDashboardBackend(),
+          fetchDestinationLogsBackend(),
+        ]);
+        if (cancelled) return;
+
+        const backendDestList = Array.isArray(backendDestResult)
+          ? backendDestResult
+          : (backendDestResult && Array.isArray((backendDestResult as any).data) ? (backendDestResult as any).data : null);
+
+        if (backendDashboard) setDashboardData(backendDashboard);
+        if (Array.isArray(backendClips)) setClips(backendClips);
+
+        if (backendDestList) {
+          const defaultBackend = backendDestList.find((b: any) => b.is_default);
+          setDestinations(prev => prev.map(localDest => {
+            const match = backendDestList.find((b: any) =>
+              b.id === localDest.id || b.provider === localDest.type ||
+              (b.name && b.name.toLowerCase() === localDest.name.toLowerCase())
+            );
+            if (!match || !match.is_active) {
+              return { ...localDest, connected: false, isDefault: false, status: 'disconnected', itemsSyncedCount: 0 };
+            }
+            const clipsForCount = Array.isArray(backendClips) ? backendClips : cachedClips;
+            const syncedCount = clipsForCount.filter((clip: ClipItem) =>
+              Array.isArray(clip.syncedTo) && clip.syncedTo.includes(match.provider)
+            ).length;
+            return {
+              ...localDest,
+              id: match.id,
+              connected: true,
+              isDefault: defaultBackend ? match.id === defaultBackend.id : Boolean(match.is_default),
+              status: 'active',
+              itemsSyncedCount: syncedCount,
+              targetResourceName: match.config?.target_resource_name || localDest.targetResourceName,
+            };
+          }));
+        }
+
+        if (Array.isArray(backendPages)) {
+          setCustomPages(backendPages.map(convertBackendPageToConfig));
+        }
+        if (backendLogsResult && Array.isArray(backendLogsResult.data)) {
+          setLogs(backendLogsResult.data);
+        }
+      } catch (error) {
+        console.error('Could not load the Yazem workspace:', error);
+      } finally {
+        if (!cancelled) setWorkspaceLoadedFor(accountKey);
+      }
+    }
+
+    loadBackendData();
+    return () => { cancelled = true; };
+  }, [currentUser?.id, currentUser?.email]);
+
+  const storageAccountKey = currentUser
+    ? String(currentUser.id ?? currentUser.email.toLowerCase())
+    : null;
+
+  useEffect(() => {
+    if (!storageAccountKey || workspaceLoadedFor !== storageAccountKey) return;
+    saveStoredDestinations(destinations, storageAccountKey);
+    saveStoredClips(clips, storageAccountKey);
+    saveStoredJobs(jobs, storageAccountKey);
+    saveStoredLogs(logs, storageAccountKey);
+    saveStoredCustomPages(customPages, storageAccountKey);
+  }, [storageAccountKey, workspaceLoadedFor, destinations, clips, jobs, logs, customPages]);
 
   // Sync html class for theme mode
   useEffect(() => {
@@ -325,6 +331,10 @@ export default function App() {
 
   // Force Refresh Sync Action
   const handleRefreshSync = () => {
+    if (!currentUser) {
+      setShowAuthModal(true);
+      return;
+    }
     setIsRefreshing(true);
     Promise.all([
       fetchClipsBackend(),
@@ -384,9 +394,13 @@ export default function App() {
           });
         });
       }
-      triggerToast('All connected storage destinations and clips synchronized!');
+      if (Array.isArray(backendClips)) {
+        triggerToast('Yazem vault refreshed.');
+      } else {
+        triggerToast('Could not refresh from the server. Your current view is unchanged.');
+      }
     }).catch(() => {
-      triggerToast('Synchronized local vault data!');
+      triggerToast('Could not refresh from the server. Please try again.');
     }).finally(() => {
       setTimeout(() => {
         setIsRefreshing(false);
@@ -394,104 +408,38 @@ export default function App() {
     });
   };
 
-  // Handle Extension Save Clip Event
-  const handleSaveClipFromExtension = (clipData: {
-    title: string;
-    url: string;
-    selectedText?: string;
-    destinationType: string;
-    destinationId?: string;
-    targetResourceName?: string;
-    pageId?: string;
-  }): Promise<boolean> => {
-    return createClipBackend({
-      url: clipData.url,
-      selected_text: clipData.selectedText,
-      destination_id: clipData.destinationId,
-      custom_page_id: clipData.pageId,
-    }).then(backendClip => {
-      if (!backendClip) {
-        triggerToast('Save failed. The clip was not sent to the backend.');
-        return false;
-      }
 
-      const targetDest = destinations.find(destination => destination.id === backendClip.destination_id)
-        || destinations.find(destination => destination.type === backendClip.destination_provider)
-        || destinations.find(destination => destination.id === clipData.destinationId)
-        || destinations.find(destination => destination.type === clipData.destinationType)
-        || destinations[0];
-
-      const newClip: ClipItem = {
-        id: backendClip.id,
-        title: backendClip.title || clipData.title,
-        url: clipData.url,
-        selectedText: clipData.selectedText,
-        summary: backendClip.summary || (clipData.selectedText
-          ? `AI Summary: ${clipData.selectedText.slice(0, 110)}...`
-          : `Queued for processing: ${clipData.url}`),
-        type: (backendClip.content_type || 'article') as ClipItem['type'],
-        tags: backendClip.tags || ['queued'],
-        createdAt: backendClip.created_at || new Date().toISOString(),
-        sourceApp: 'Chrome Extension',
-        syncedTo: [targetDest.type],
-        storageMode: 'cloud',
-        pageId: backendClip.custom_page_id || clipData.pageId,
-      };
-
+  // Save to the backend before presenting a cloud clip as saved.
+  const handleAddClipManual = async (newClip: ClipItem): Promise<boolean> => {
+    if (newClip.storageMode === 'local') {
       setClips(prev => [newClip, ...prev]);
-
-      const newLog: ConnectionSyncLog = {
-        id: `log_${Date.now()}`,
-        destinationId: targetDest.id,
-        destinationName: targetDest.name,
-        clipTitle: newClip.title,
-        status: 'pending',
-        timestamp: new Date().toISOString(),
-        durationMs: 0,
-        payloadSize: 'Queued',
-        details: `Saved to the backend and queued for processing and export to ${targetDest.targetResourceName || targetDest.name}`
-      };
-      setLogs(prev => [newLog, ...prev]);
-
-      createDestinationLogBackend({
-        destinationId: targetDest.id,
-        destinationName: targetDest.name,
-        clipId: backendClip.id,
-        clipTitle: newClip.title,
-        status: 'pending',
-        durationMs: 0,
-        payloadSize: 'Queued',
-        details: `Saved to the backend and queued for processing and export to ${targetDest.targetResourceName || targetDest.name}`
-      }).then(persisted => {
-        if (persisted && persisted.id) {
-          setLogs(prev => prev.map(l => l.id === newLog.id ? persisted : l));
-        }
-      }).catch(err => {
-        console.warn('Could not persist sync log to backend:', err);
-      });
-
-      triggerToast(`Saved. Processing and export to ${targetDest.name} are queued.`);
+      triggerToast('Saved in this browser only.');
       return true;
-    });
-  };
-
-  // Handle Manual Add Clip
-  const handleAddClipManual = async (newClip: ClipItem) => {
-    setClips(prev => [newClip, ...prev]);
-    triggerToast(`Saved clip added to Vault!`);
-
-    // When saving in cloud mode, persist to backend with associated custom_page_id
-    if (newClip.storageMode !== 'local') {
-      const backendClip = await createClipBackend({
-        url: newClip.url,
-        selected_text: newClip.selectedText,
-        custom_page_id: newClip.pageId,
-        is_privacy_mode: false,
-      });
-      if (backendClip && backendClip.id) {
-        setClips(prev => prev.map(c => c.id === newClip.id ? { ...c, id: backendClip.id } : c));
-      }
     }
+
+    const backendClip = await createClipBackend({
+      url: newClip.url,
+      selected_text: newClip.selectedText,
+      custom_page_id: newClip.pageId,
+      is_privacy_mode: false,
+    });
+    if (!backendClip?.id) {
+      triggerToast('Could not save this clip to your Yazem account. Please try again.');
+      return false;
+    }
+
+    const savedClip: ClipItem = {
+      ...newClip,
+      id: String(backendClip.id),
+      syncedTo: backendClip.export_status === 'done' && backendClip.destination_provider && backendClip.destination_provider !== 'custom_db'
+        ? [backendClip.destination_provider]
+        : [],
+      exportStatus: backendClip.export_status,
+      exportError: backendClip.export_error || undefined,
+    };
+    setClips(prev => [savedClip, ...prev]);
+    triggerToast('Saved to your Yazem account.');
+    return true;
   };
 
   const handleOpenCreatePage = (parent?: CustomPageConfig | null) => {
@@ -500,12 +448,7 @@ export default function App() {
   };
 
   // Handle Create Custom Page (supports top-level and nested sub-pages)
-  const handleCreateCustomPage = async (newPage: CustomPageConfig) => {
-    setCustomPages(prev => [...prev, newPage]);
-    setActiveTab(newPage.id);
-    triggerToast(newPage.parentId ? `Created nested sub-page: ${newPage.name}` : `Created Custom Page: ${newPage.name}`);
-
-    // Persist to backend and update local ID with persisted UUID
+  const handleCreateCustomPage = async (newPage: CustomPageConfig): Promise<boolean> => {
     const backendRes = await createCustomPageBackend({
       name: newPage.name,
       slug: newPage.slug,
@@ -519,55 +462,82 @@ export default function App() {
       parent_id: newPage.parentId || null,
     });
 
-    if (backendRes && backendRes.id) {
-      setCustomPages(prev => prev.map(p => p.id === newPage.id ? { ...p, id: backendRes.id } : p));
-      setActiveTab(backendRes.id);
+    if (!backendRes?.id) {
+      triggerToast(`Could not create ${newPage.name}. Please try again.`);
+      return false;
     }
+
+    const savedPage = { ...newPage, id: String(backendRes.id) };
+    setCustomPages(prev => [...prev, savedPage]);
+    setActiveTab(savedPage.id);
+    triggerToast(newPage.parentId ? `Created nested sub-page: ${newPage.name}` : `Created custom page: ${newPage.name}`);
+    return true;
   };
 
   // Handle Delete Custom Page
-  const handleDeleteCustomPage = async (pageId: string) => {
+  const handleDeleteCustomPage = async (pageId: string): Promise<boolean> => {
+    const deleted = await deleteCustomPageBackend(pageId);
+    if (!deleted) {
+      triggerToast('Could not delete this custom page. Please try again.');
+      return false;
+    }
+
     setCustomPages(prev => prev.filter(p => p.id !== pageId));
     setActiveTab('dashboard');
-    triggerToast(`Deleted custom page.`);
-
-    await deleteCustomPageBackend(pageId);
+    triggerToast('Deleted custom page.');
+    return true;
   };
 
 
-  // Handle Direct Export to Destination
-  const handleSendToDestination = (clip: ClipItem, destType: string) => {
-    const targetDest = destinations.find(d => d.type === destType) || destinations[0];
-    const newLog: ConnectionSyncLog = {
-      id: `log_${Date.now()}`,
-      destinationId: targetDest.id,
-      destinationName: targetDest.name,
-      clipTitle: clip.title,
-      status: 'success',
-      timestamp: new Date().toISOString(),
-      durationMs: 310,
-      payloadSize: '1.6 KB',
-      details: `Exported clip to ${targetDest.targetResourceName || targetDest.name}`
-    };
-    setLogs(prev => [newLog, ...prev]);
-    triggerToast(`Synced to ${targetDest.name}!`);
+  // Queue a real export and report it as pending until the backend confirms completion.
+  const handleSendToDestination = async (clip: ClipItem, destType: string): Promise<boolean> => {
+    const targetDest = destinations.find(d => d.type === destType && d.connected && d.status === 'active');
+    if (!targetDest) {
+      triggerToast(`Connect ${destType.replace(/_/g, ' ')} before exporting this clip.`);
+      return false;
+    }
 
-    createDestinationLogBackend({
-      destinationId: targetDest.id,
-      destinationName: targetDest.name,
-      clipId: clip.id,
-      clipTitle: clip.title,
-      status: 'success',
-      durationMs: 310,
-      payloadSize: '1.6 KB',
-      details: `Exported clip to ${targetDest.targetResourceName || targetDest.name}`
-    }).then(persisted => {
-      if (persisted && persisted.id) {
-        setLogs(prev => prev.map(l => l.id === newLog.id ? persisted : l));
-      }
-    }).catch(err => {
-      console.warn('Could not persist send log to backend:', err);
-    });
+    try {
+      const queued = await queueClipExportBackend(clip.id, targetDest.id);
+      setClips(prev => prev.map(item => item.id === clip.id
+        ? {
+            ...item,
+            exportStatus: 'pending',
+            exportError: undefined,
+            syncedTo: (item.syncedTo || []).filter(provider => provider !== targetDest.type),
+          }
+        : item));
+      const pendingLog: ConnectionSyncLog = {
+        id: `log_${Date.now()}`,
+        destinationId: targetDest.id,
+        destinationName: targetDest.name,
+        clipTitle: clip.title,
+        status: 'pending',
+        timestamp: new Date().toISOString(),
+        durationMs: 0,
+        payloadSize: 'Queued',
+        details: queued.message || `Export queued for ${targetDest.name}.`,
+      };
+      setLogs(prev => [pendingLog, ...prev]);
+      createDestinationLogBackend({
+        destinationId: targetDest.id,
+        destinationName: targetDest.name,
+        clipId: clip.id,
+        clipTitle: clip.title,
+        status: 'pending',
+        durationMs: 0,
+        payloadSize: 'Queued',
+        details: pendingLog.details,
+      }).then(persisted => {
+        if (persisted?.id) setLogs(prev => prev.map(log => log.id === pendingLog.id ? persisted : log));
+      }).catch(error => console.warn('Could not persist queued export log:', error));
+
+      triggerToast(queued.message || `Export queued for ${targetDest.name}; it is not marked synced until confirmed.`);
+      return true;
+    } catch (error) {
+      triggerToast(error instanceof Error ? error.message : 'Could not queue this export.');
+      return false;
+    }
   };
 
   const handleOpenAddClipForPage = (pageId?: string) => {
@@ -578,60 +548,32 @@ export default function App() {
   const activeConnectionsCount = destinations.filter(d => d.connected && d.status === 'active').length;
   // Auth Handlers
   const handleAuthSuccess = (userData: any, tokens: { access: string; refresh: string }) => {
-    setCurrentUser(userData);
+    setClips([]);
+    setDestinations([]);
+    setJobs([]);
+    setLogs([]);
+    setCustomPages([]);
+    setDashboardData(null);
+    setWorkspaceLoadedFor(null);
     localStorage.setItem('clipper_user', JSON.stringify(userData));
     if (tokens.access) localStorage.setItem('clipper_access_token', tokens.access);
     if (tokens.refresh) localStorage.setItem('clipper_refresh_token', tokens.refresh);
+    setCurrentUser(userData);
     triggerToast(`Welcome, ${userData.name || userData.email}!`);
-    fetchClipsBackend().then(backendClips => {
-      if (backendClips && backendClips.length > 0) setClips(backendClips);
-    });
-    fetchDestinationLogsBackend().then(res => {
-      if (res && Array.isArray(res.data)) {
-        setLogs(res.data);
-      }
-    });
-    fetchDestinationsBackend().then(res => {
-      const list = Array.isArray(res) ? res : (res && Array.isArray((res as any).data) ? (res as any).data : null);
-      if (list && Array.isArray(list)) {
-        const defaultBackend = list.find((b: any) => b.is_default);
-        setDestinations(prev => prev.map(localDest => {
-          const match = list.find((b: any) => b.id === localDest.id || b.provider === localDest.type || b.name.toLowerCase() === localDest.name.toLowerCase());
-          if (match && match.is_active) {
-            return {
-              ...localDest,
-              id: match.id,
-              isDefault: defaultBackend ? match.id === defaultBackend.id : Boolean(match.is_default),
-              connected: true,
-              status: 'active',
-              targetResourceName: match.config?.target_resource_name || localDest.targetResourceName
-            };
-          }
-          return {
-            ...localDest,
-            isDefault: false,
-            connected: false,
-            status: 'disconnected',
-            itemsSyncedCount: 0
-          };
-        }));
-      }
-    });
   };
 
   const handleLogout = () => {
     setCurrentUser(null);
+    setWorkspaceLoadedFor(null);
     localStorage.removeItem('clipper_user');
     localStorage.removeItem('clipper_access_token');
     localStorage.removeItem('clipper_refresh_token');
-    setDestinations(prev => prev.map(d => ({
-      ...d,
-      connected: false,
-      isDefault: false,
-      status: 'disconnected',
-      itemsSyncedCount: 0
-    })));
+    setDestinations([]);
+    setClips([]);
+    setJobs([]);
     setLogs([]);
+    setCustomPages([]);
+    setDashboardData(null);
     triggerToast('Logged out successfully.');
   };
 
@@ -757,6 +699,7 @@ export default function App() {
               searchQuery={searchQuery}
               onOpenManualAddModal={() => handleOpenAddClipForPage()}
               onSendToDestination={handleSendToDestination}
+              accountKey={storageAccountKey}
               theme={theme}
             />
           )}
@@ -780,8 +723,10 @@ export default function App() {
 
           {activeTab === 'settings' && (
             <SettingsPage
+              key={storageAccountKey || 'anonymous'}
               destinations={destinations}
               setDestinations={setDestinations}
+              accountKey={storageAccountKey}
               theme={theme}
             />
           )}
@@ -798,12 +743,11 @@ export default function App() {
         </main>
       </div>
 
-      {/* Chrome Extension Peeking Simulator Overlay */}
+      {/* Non-persistent browser extension preview */}
       <ExtensionSimulator
         isOpen={isExtensionOpen}
         onClose={() => setIsExtensionOpen(false)}
         destinations={destinations}
-        onSaveClip={handleSaveClipFromExtension}
       />
 
       {/* Manual Save Clip Modal */}

@@ -39,6 +39,7 @@ import { TabType } from '../layout/Sidebar';
 import { getClipIntent } from './ClipsPage';
 import { ClipCinemaViewer } from '../cards/ClipCinemaViewer';
 import { PolymorphicClipCard } from '../cards/PolymorphicClipCard';
+import { deleteClipBackend } from '../../lib/api';
 
 interface DashboardPageProps {
   clips: ClipItem[];
@@ -57,7 +58,7 @@ interface DashboardPageProps {
   dashboardData?: any;
   customCategories?: CustomCategoryConfig[];
   customPages?: CustomPageConfig[];
-  onSendToDestination?: (clip: ClipItem, destType: string) => void;
+  onSendToDestination?: (clip: ClipItem, destType: string) => boolean | void | Promise<boolean | void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -247,7 +248,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
     return new Set(clips.filter(c => c.isFavorite).map(c => c.id));
   });
   const [gridView, setGridView] = useState(true);
-  const [syncedState, setSyncedState] = useState<Record<string, boolean>>({});
+  const [queuedState, setQueuedState] = useState<Record<string, boolean>>({});
   const [showEmpty, setShowEmpty] = useState(false);
   const [cinemaClip, setCinemaClip] = useState<ClipItem | null>(null);
   const [activeDonut, setActiveDonut] = useState<number | null>(null);
@@ -257,22 +258,28 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
   const reduceMotion = useReducedMotion();
   const enter = reduceMotion ? { duration: 0 } : { ...SPRING };
 
-  const handleExportClick = (clip: ClipItem, destType: string) => {
-    if (onSendToDestination) {
-      onSendToDestination(clip, destType);
-    }
+  const handleExportClick = async (clip: ClipItem, destType: string) => {
+    if (!onSendToDestination) return;
+    const accepted = await onSendToDestination(clip, destType);
+    if (accepted === false) return;
     const key = `${clip.id}_${destType}`;
-    setSyncedState(prev => ({ ...prev, [key]: true }));
-    setTimeout(() => {
-      setSyncedState(prev => ({ ...prev, [key]: false }));
-    }, 2000);
+    setQueuedState(prev => ({ ...prev, [key]: true }));
+    setTimeout(() => setQueuedState(prev => ({ ...prev, [key]: false })), 4000);
   };
 
-  const deleteClip = (id: string) => {
-    setClips?.(prev => prev.filter(c => c.id !== id));
-    if (cinemaClip?.id === id) {
-      setCinemaClip(null);
+  const deleteClip = async (id: string) => {
+    const clip = clips.find(item => item.id === id);
+    if (!clip) return;
+    if (clip.storageMode !== 'local') {
+      try {
+        await deleteClipBackend(id);
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : 'Could not delete this clip.');
+        return;
+      }
     }
+    setClips?.(prev => prev.filter(item => item.id !== id));
+    if (cinemaClip?.id === id) setCinemaClip(null);
   };
 
   const userName = currentUser?.name?.split(' ')[0] || dashboardData?.user?.name?.split(' ')[0] || 'Guest';
@@ -375,12 +382,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
     return destinations.filter(d => d.connected && d.status === 'active');
   }, [destinations]);
 
-  const liveActiveSyncs = Math.max(1, activeDestinations.length);
+  const liveActiveSyncs = activeDestinations.length;
   const syncSublabel = useMemo(() => {
-    if (activeDestinations.length > 0) {
-      return activeDestinations.map(d => d.name).join(', ');
-    }
-    return 'Save Vault (Cloud)';
+    return activeDestinations.length > 0
+      ? activeDestinations.map(d => d.name).join(', ')
+      : 'No destinations connected';
   }, [activeDestinations]);
 
   // Right Rail: Live Donut Breakdown from intentCounts
@@ -470,45 +476,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
     });
   }, [dashboardData?.upcoming_deadlines, dynamicClips]);
 
-  // Right Rail: Live Sync Stream Health from destinations
+  // Destination status comes from the backend or the account-scoped destination list.
   const dynamicSyncRows = useMemo(() => {
     if (dashboardData?.destinations_status && dashboardData.destinations_status.length > 0) {
-      return dashboardData.destinations_status.map((d: any, idx: number) => {
+      return dashboardData.destinations_status.map((d: any) => {
         const isConnected = Boolean(d.connected);
-        const count = d.items_synced ?? (isConnected ? liveClipsCount : 0);
-        const detail = isConnected ? `${count} items synced • Realtime` : 'Not configured';
-        const timeAgo = isConnected ? 'Active' : 'Offline';
         return {
           name: d.name,
-          detail,
-          time: timeAgo,
+          detail: isConnected ? 'Connection active' : 'Not configured',
+          time: isConnected ? 'Connected' : 'Not connected',
           live: isConnected,
-          delay: idx === 1 ? '0.2s' : '',
         };
       });
     }
 
-    if (destinations && destinations.length > 0) {
-      return destinations.map((d, idx) => {
-        const isVault = d.id === 'dest_save_vault' || d.type === 'custom_db';
-        const isConnected = d.connected && d.status === 'active';
-        const count = isVault ? liveClipsCount : (d.itemsSyncedCount || 0);
-        const detail = isConnected ? `${count} items synced • Realtime` : 'Not configured';
-        const timeAgo = isConnected ? 'Active' : 'Offline';
-        return {
-          name: d.name,
-          detail,
-          time: timeAgo,
-          live: isConnected,
-          delay: idx === 1 ? '0.2s' : '',
-        };
-      });
-    }
-
-    return [
-      { name: 'Save Vault (Cloud Database)', detail: `${liveClipsCount} items synced • Realtime`, time: 'Active', live: true, delay: '' },
-    ];
-  }, [dashboardData?.destinations_status, destinations, liveClipsCount]);
+    return destinations.map(d => {
+      const isConnected = d.connected && d.status === 'active';
+      return {
+        name: d.name,
+        detail: isConnected ? 'Connection active' : 'Not configured',
+        time: isConnected ? 'Connected' : 'Not connected',
+        live: isConnected,
+      };
+    });
+  }, [dashboardData?.destinations_status, destinations]);
 
   // Right Rail: Live Save Streak from clip timestamps
   const { liveStreakDays, liveStreakOn, realStreakCount, bestStreak } = useMemo(() => {
@@ -694,7 +685,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
               onClose={() => setCinemaClip(null)}
               onNavigate={(c) => setCinemaClip(c)}
               destinations={destinations}
-              onSendToDestination={() => {}}
+              onSendToDestination={onSendToDestination || (() => false)}
               onToggleStorage={() => {}}
               onToggleFavorite={(id) => toggleStar(id)}
               onDeleteClip={(id) => {
@@ -725,25 +716,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                       : 'bg-[#a1f4c8] text-[#005236] border-[#86d7ad]/30'
                   }`}
                 >
-                  PRO VAULT
+                  YAZEM VAULT
                 </span>
               </div>
               <p className={`text-[14px] leading-[20px] flex items-center gap-3 ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>
-                <span>{totalCount} clips synchronized across {liveCount} active streams</span>
+                <span>{totalCount} clips in your vault</span>
                 <span className={`inline-block w-1.5 h-1.5 rounded-full ${isDark ? 'bg-[#262626]' : 'bg-slate-300'}`}></span>
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-[13px] leading-[20px] border ${
-                    isDark
-                      ? 'text-[#EDEDED] bg-[#141414] border-[#262626]'
-                      : 'text-slate-600 bg-slate-100 border-slate-200'
-                  }`}
-                >
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#3FE769] opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#3FE769]"></span>
-                  </span>
-                  All systems nominal
-                </span>
+                <span>{liveActiveSyncs} connected destinations</span>
               </p>
             </div>
             <div className="flex items-center gap-3 self-start md:self-auto">
@@ -761,10 +740,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                     isDark ? 'text-[#3FE769]' : 'text-slate-500'
                   } ${isRefreshing ? 'animate-spin' : ''}`}
                 />
-                <span className="font-medium text-[13px] leading-[20px]">Sync Now</span>
-                <span className={`text-[11px] leading-[14px] ml-0.5 ${isDark ? 'text-[#666666]' : 'text-slate-400'}`}>
-                  {isRefreshing ? 'Syncing...' : 'Just now'}
-                </span>
+                <span className="font-medium text-[13px] leading-[20px]">{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
               </motion.button>
               <motion.button
                 onClick={onOpenManualAddModal}
@@ -916,12 +892,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isDark ? 'bg-[#1C1B1B] text-[#3FE769]' : 'bg-slate-100 text-slate-600'}`}>
                     <Network className="w-[18px] h-[18px]" />
                   </div>
-                  <span className={`font-medium text-[13px] leading-[20px] ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>Active Syncs</span>
+                  <span className={`font-medium text-[13px] leading-[20px] ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>Connected Destinations</span>
                 </div>
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#3FE769] opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#3FE769]"></span>
-                </span>
+                <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${liveActiveSyncs > 0 ? 'bg-[#3FE769]' : isDark ? 'bg-[#333333]' : 'bg-slate-300'}`} />
               </div>
               <div className="mt-4 flex items-baseline gap-2">
                 <span
@@ -931,7 +904,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                   {liveCount}
                 </span>
                 <span className={`text-[15px] leading-[22px] ${isDark ? 'text-[#878787]' : 'text-slate-500'}`} style={{ fontFamily: FONT_GAMBETTA }}>
-                  Live
+                  Connected
                 </span>
               </div>
               <p className={`mt-2 text-[11px] leading-[14px] truncate ${isDark ? 'text-[#878787]' : 'text-slate-500'}`} title={syncSublabel}>
@@ -1126,7 +1099,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                           onOpenDetail={(c) => setCinemaClip(c)}
                           onDelete={deleteClip}
                           onSync={(c) => handleExportClick(c, 'notion')}
-                          isSynced={Boolean(syncedState[`${clip.id}_notion`])}
+                          isQueued={Boolean(queuedState[`${clip.id}_notion`])}
                           customCategories={customCategories}
                           customPages={customPages}
                         />
@@ -1144,7 +1117,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                           onOpenDetail={(c) => setCinemaClip(c)}
                           onDelete={deleteClip}
                           onSync={(c) => handleExportClick(c, 'notion')}
-                          isSynced={Boolean(syncedState[`${clip.id}_notion`])}
+                          isQueued={Boolean(queuedState[`${clip.id}_notion`])}
                           customCategories={customCategories}
                           customPages={customPages}
                         />
@@ -1337,7 +1310,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                     ))}
                   </div>
                 )}
-                <p className={`text-[11px] leading-[14px] mt-2 ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>{dynamicClips.length} clips synced</p>
+                <p className={`text-[11px] leading-[14px] mt-2 ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>{dynamicClips.length} clips in vault</p>
               </motion.div>
             </div>
 
@@ -1567,11 +1540,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                       className={`text-[15px] leading-[22px] font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}
                       style={{ fontFamily: FONT_GAMBETTA }}
                     >
-                      Sync Stream Health
+                      Destination Status
                     </h3>
                   </div>
                   <span className={`text-[12px] font-semibold tracking-wide ${isDark ? 'text-[#3FE769]' : 'text-emerald-600'}`}>
-                    {activeDestinations.length > 0 ? '100% Operational' : 'Offline'}
+                    {activeDestinations.length > 0 ? 'Connected' : 'No connections'}
                   </span>
                 </div>
                 <div className="relative flex flex-col gap-4 overflow-hidden">
@@ -1589,13 +1562,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                       <div className="flex items-center gap-3 min-w-0">
                         <span className="relative flex h-2 w-2 shrink-0">
                           {r.live ? (
-                            <>
-                              <span
-                                className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#3FE769] opacity-75"
-                                style={r.delay ? { animationDelay: r.delay } : undefined}
-                              ></span>
-                              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#3FE769]"></span>
-                            </>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#3FE769]"></span>
                           ) : (
                             <span className={`relative inline-flex rounded-full h-2 w-2 ${isDark ? 'bg-[#333333]' : 'bg-slate-300'}`}></span>
                           )}
@@ -1616,13 +1583,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = (props) => {
                   ))}
                 </div>
                 <button
+                  onClick={() => setActiveTab('connections')}
                   className={`mt-2 w-full h-10 rounded-xl border transition-colors font-medium text-[13px] flex items-center justify-center gap-2 group cursor-pointer ${
                     isDark
                       ? 'bg-[#141414] border-[#262626] text-[#A1A1A1] hover:text-white hover:bg-[#1E1E1E]'
                       : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                 >
-                  <span>View Connection Metrics</span>
+                  <span>Manage connections</span>
                   <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </button>
               </motion.div>

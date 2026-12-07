@@ -3,9 +3,9 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
 export const metadata = {
-  title: "Privacy Policy | Yazem & Clipper - Microsoft Edge Add-ons Compliant",
+  title: "Privacy Policy | Yazem",
   description:
-    "Privacy Policy for Yazem Technologies and Clipper Browser Extension. Fully compliant with Microsoft Edge Add-ons Partner Center, Google Chrome Web Store, and GDPR/CCPA standards.",
+    "Privacy information for the Yazem web vault and planned Edge and Firefox browser extensions.",
 };
 
 export default function PrivacyPolicyPage() {
@@ -17,13 +17,13 @@ export default function PrivacyPolicyPage() {
         <div className="mb-12 border-b border-zinc-200 pb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 mb-4">
             <span className="w-2 h-2 rounded-full bg-blue-600" />
-            Microsoft Edge Add-ons Partner Verified Policy
+            Yazem Privacy Statement
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold font-geist text-zinc-900 tracking-tight">
             Privacy Statement & Cookie Notice
           </h1>
           <p className="mt-3 text-sm text-zinc-500 font-inter">
-            Effective Date: November 3, 2026 • Last updated for Microsoft Partner Center & Edge Add-ons MV3
+            Effective Date: November 3, 2026 • Applies to the Yazem web vault; Edge and Firefox extensions are planned.
           </p>
         </div>
 
@@ -31,7 +31,7 @@ export default function PrivacyPolicyPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-semibold font-geist text-zinc-900">1. Overview & Commitment</h2>
             <p>
-              Yazem Technologies Inc. (&quot;Yazem&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;) is committed to protecting your privacy. This Privacy Statement explains how our web vault, mobile applications, and Clipper browser extensions (including our Microsoft Edge Add-on and Chrome Extension) collect, use, and safeguard your information.
+              Yazem Technologies Inc. (&quot;Yazem&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;) is committed to protecting your privacy. This statement describes the Yazem web vault. Browser extensions for Microsoft Edge and Firefox are planned and are not currently available.
             </p>
             <p>
               We do not sell personal data to third parties. We do not use user web browsing history for advertising, profile monetization, or data brokers.
@@ -41,22 +41,11 @@ export default function PrivacyPolicyPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-semibold font-geist text-zinc-900">2. Extension Permissions & Data Collection</h2>
             <p>
-              The Clipper browser extension operates strictly upon user initiation or on designated social media / content domains you choose to clip from:
+              The planned Clipper browser extensions for Microsoft Edge and Firefox are not currently available. Before release, this statement will be updated to describe their permissions and data handling.
             </p>
-            <ul className="list-disc pl-6 space-y-2 text-sm">
-              <li>
-                <strong>activeTab & Scripting:</strong> Accessed only when you click the Clipper extension, use the <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-xs">Alt+S</code> shortcut, or interact with per-post micro-save buttons on supported feeds (YouTube, X, LinkedIn, Reddit, TikTok) to extract page metadata (title, URL, thumbnail, price, authors, publication date).
-              </li>
-              <li>
-                <strong>Storage:</strong> Used locally in your browser to store your session token, preference toggles, and offline queue.
-              </li>
-              <li>
-                <strong>Context Menus:</strong> Enables quick right-click clipping of highlighted text, images, or hyperlinks directly into your Save knowledge vault.
-              </li>
-              <li>
-                <strong>Identity:</strong> Used exclusively for secure OAuth sign-in (Google / Email).
-              </li>
-            </ul>
+            <p>
+              The web vault uses browser storage for session and preference data. Extension-specific permissions, shortcuts, and collection behavior will be documented before the planned extensions are released.
+            </p>
           </section>
 
           <section className="space-y-3">

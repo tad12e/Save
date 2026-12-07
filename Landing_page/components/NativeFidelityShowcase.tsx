@@ -18,10 +18,10 @@ export default function NativeFidelityShowcase() {
             High-Fidelity Canvas
           </span>
           <h2 className="font-geist text-3xl sm:text-4xl lg:text-5xl font-semibold text-on-surface tracking-tight">
-            Native Fidelity — Content rendered exactly as it lives in the wild.
+            Content-aware previews for saved links.
           </h2>
           <p className="font-inter text-sm md:text-base text-on-surface-variant mt-4 leading-relaxed">
-            No more sterile generic text abstracts. Every service you save is rendered with original structural styling, rich media controllers, and specialized actionable triggers.
+            Yazem can display source details alongside saved links. The examples below are illustrative previews, not live data or connected actions.
           </p>
         </div>
 
@@ -62,7 +62,7 @@ export default function NativeFidelityShowcase() {
                 {isPlaying && (
                   <div className="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-rose-600/90 text-white text-[10px] font-code flex items-center gap-1.5 shadow-sm">
                     <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                    <span>Streaming 1080p60</span>
+                    <span>Playback preview</span>
                   </div>
                 )}
 
@@ -97,7 +97,7 @@ export default function NativeFidelityShowcase() {
             </div>
 
             <div className="pt-4 mt-4 border-t border-surface-container-high flex items-center justify-between">
-              <span className="text-xs font-code text-outline">Action: Export Transcript</span>
+              <span className="text-xs font-code text-outline">Example: transcript preview</span>
               <button
                 onClick={() => setIsPlaying(!isPlaying)}
                 className={`h-8 px-3 rounded-lg text-xs font-medium transition-all font-geist cursor-pointer flex items-center gap-1.5 ${
@@ -109,7 +109,7 @@ export default function NativeFidelityShowcase() {
                 <span className="material-symbols-outlined text-[15px]">
                   {isPlaying ? "pause" : "play_arrow"}
                 </span>
-                <span>{isPlaying ? "Pause at 12:15" : "Resume at 12:15"}</span>
+                <span>{isPlaying ? "Hide playback preview" : "Show playback preview"}</span>
               </button>
             </div>
           </div>
@@ -159,7 +159,7 @@ export default function NativeFidelityShowcase() {
             </div>
 
             <div className="pt-4 mt-4 border-t border-surface-container-high flex items-center justify-between">
-              <span className="text-xs font-code text-outline">Action: Unroll Thread</span>
+              <span className="text-xs font-code text-outline">Example: citation export</span>
               <button
                 onClick={() => setSyncedNotion(!syncedNotion)}
                 className={`h-8 px-3 rounded-lg text-xs font-medium transition-all font-geist cursor-pointer flex items-center gap-1.5 ${
@@ -171,7 +171,7 @@ export default function NativeFidelityShowcase() {
                 <span className="material-symbols-outlined text-[15px]">
                   {syncedNotion ? "check_circle" : "sync"}
                 </span>
-                <span>{syncedNotion ? "Synced to Notion ✓" : "Save Citations to Notion"}</span>
+                <span>{syncedNotion ? "Preview shown — nothing sent" : "Preview Notion export"}</span>
               </button>
             </div>
           </div>
@@ -224,7 +224,7 @@ export default function NativeFidelityShowcase() {
             </div>
 
             <div className="pt-4 mt-4 border-t border-surface-container-high flex items-center justify-between">
-              <span className="text-xs font-code text-outline">Action: Release Tracker</span>
+              <span className="text-xs font-code text-outline">Example: release tracker</span>
               <button
                 onClick={() => setOutreachQueued(!outreachQueued)}
                 className={`h-8 px-3 rounded-lg text-xs font-medium transition-all font-geist cursor-pointer flex items-center gap-1.5 ${
@@ -236,7 +236,7 @@ export default function NativeFidelityShowcase() {
                 <span className="material-symbols-outlined text-[15px]">
                   {outreachQueued ? "task_alt" : "send"}
                 </span>
-                <span>{outreachQueued ? "Queued in Outreach ✓" : "Queue 1-Click Outreach"}</span>
+                <span>{outreachQueued ? "Preview shown — nothing queued" : "Preview outreach action"}</span>
               </button>
             </div>
           </div>
@@ -283,7 +283,7 @@ export default function NativeFidelityShowcase() {
             </div>
 
             <div className="pt-4 mt-4 border-t border-surface-container-high flex items-center justify-between">
-              <span className="text-xs font-code text-outline">Action: Auto-Checkout Watch</span>
+              <span className="text-xs font-code text-outline">Example: price alert</span>
               <button
                 onClick={() => setPriceAlertSet(!priceAlertSet)}
                 className={`h-8 px-3 rounded-lg text-xs font-medium transition-all font-geist cursor-pointer flex items-center gap-1.5 ${
@@ -295,7 +295,7 @@ export default function NativeFidelityShowcase() {
                 <span className="material-symbols-outlined text-[15px]">
                   {priceAlertSet ? "notifications_active" : "notification_add"}
                 </span>
-                <span>{priceAlertSet ? "Alert Active (-15%) ✓" : "Set Price Drop Alert"}</span>
+                <span>{priceAlertSet ? "Preview shown — no alert created" : "Preview alert settings"}</span>
               </button>
             </div>
           </div>

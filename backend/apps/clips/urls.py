@@ -5,6 +5,7 @@ from .views import (
     ClipContentView,
     ClipCreateView,
     ClipDetailView,
+    ClipExportView,
     ClipClustersView,
     CustomCategoryListCreateView,
     CustomCategoryDetailView,
@@ -45,6 +46,7 @@ urlpatterns = [
     path('import/<uuid:job_id>/', import_views.BulkImportStatusView.as_view(), name='bulk-import-status'),
     # Individual clip endpoints
     path('<uuid:clip_id>/', ClipDetailView.as_view(), name='clip-detail'),
+    path('<uuid:clip_id>/export/', ClipExportView.as_view(), name='clip-export'),
     path('<uuid:clip_id>/content/', ClipContentView.as_view(), name='clip-content'),
 ]
 

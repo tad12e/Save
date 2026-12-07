@@ -40,7 +40,7 @@ export interface PolymorphicClipCardProps {
   onOpenDetail: (clip: ClipItem) => void;
   onDelete: (clipId: string) => void;
   onSync?: (clip: ClipItem, destType: string) => void;
-  isSynced?: boolean;
+  isQueued?: boolean;
   customCategories?: CustomCategoryConfig[];
   customPages?: CustomPageConfig[];
   showCheckbox?: boolean;
@@ -151,7 +151,7 @@ export const PolymorphicClipCard: React.FC<PolymorphicClipCardProps> = (props) =
         onOpenDetail={onOpenDetail}
         onDelete={props.onDelete}
         onSync={props.onSync}
-        isSynced={props.isSynced}
+        isQueued={props.isQueued}
       />
     </motion.div>
   );

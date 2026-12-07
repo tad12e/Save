@@ -393,7 +393,7 @@ const outerWaveCards: VortexCard[] = [
       <div className="flex flex-col items-center justify-center p-2 text-center h-full">
         <StripeLogo size={22} />
         <span className="text-[10px] font-bold font-geist mt-1">Stripe Checkout</span>
-        <span className="text-[9px] text-indigo-100 font-code">P95: 14ms</span>
+        <span className="text-[9px] text-indigo-100 font-code">Illustrative preview</span>
       </div>
     ),
   },
@@ -532,7 +532,7 @@ export default function ConcentricOrbit() {
           </h2>
 
           <p className="font-inter text-sm md:text-base text-on-surface-variant max-w-2xl mx-auto leading-relaxed">
-            Web articles, academic research PDFs, YouTube videos with transcripts, X threads, GitHub code repos, and e-commerce deals. Save ingests every format with zero fidelity loss and bi-directional sync to Notion & Google Sheets.
+            Organize web articles, research, video links, social posts, and product pages in Yazem. Connected-service exports depend on your account setup.
           </p>
 
           {/* Interactive Control Pill (Rotate/Pause) */}
@@ -593,7 +593,7 @@ export default function ConcentricOrbit() {
           {/* Responsive Scaling Wrapper */}
           <div className="relative w-full h-full flex items-center justify-center transform scale-[0.54] sm:scale-[0.74] md:scale-[0.88] lg:scale-100 transition-transform origin-center">
             {/* ============================================================ */}
-            {/* CENTER FOLDER HUB (Save's friendly vault folder)             */}
+            {/* CENTER FOLDER HUB (Yazem's friendly vault folder)            */}
             {/* ============================================================ */}
             <div
               className="relative z-30 flex flex-col items-center justify-center group cursor-pointer transition-transform duration-300"
@@ -620,7 +620,7 @@ export default function ConcentricOrbit() {
               {/* Floating Name Badge */}
               <div className="mt-2.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-sm border border-zinc-200/90 shadow-md text-xs font-geist font-bold text-zinc-900 flex items-center gap-1.5 transition-transform group-hover:scale-105">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Save</span>
+                <span>Yazem</span>
               </div>
             </div>
 
@@ -875,7 +875,7 @@ export default function ConcentricOrbit() {
             </span>
           </div>
           <span className="px-2.5 py-0.5 rounded-full bg-white border border-zinc-200 text-[10px] font-code text-zinc-700 font-semibold shrink-0">
-            24 Formats Synced
+            Illustrative examples
           </span>
         </div>
       </div>

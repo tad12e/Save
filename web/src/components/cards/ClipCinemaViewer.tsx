@@ -842,8 +842,8 @@ interface ClipCinemaViewerProps {
   onClose: () => void;
   onNavigate: (clip: ClipItem) => void;
   destinations: DestinationConfig[];
-  onSendToDestination: (clip: ClipItem, destType: string) => void;
-  onToggleStorage: (id: string) => void;
+  onSendToDestination: (clip: ClipItem, destType: string) => boolean | void | Promise<boolean | void>;
+
   onToggleFavorite: (id: string) => void;
   onDeleteClip: (id: string) => void;
   isDark?: boolean;
@@ -858,7 +858,7 @@ export const ClipCinemaViewer: React.FC<ClipCinemaViewerProps> = ({
   onNavigate,
   destinations,
   onSendToDestination,
-  onToggleStorage,
+
   onToggleFavorite,
   onDeleteClip,
   isDark = true,
@@ -867,7 +867,7 @@ export const ClipCinemaViewer: React.FC<ClipCinemaViewerProps> = ({
 }) => {
   const [reloadKey, setReloadKey] = useState(0);
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const [exportedDest, setExportedDest] = useState<string | null>(null);
+  const [queuedDest, setQueuedDest] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const isNavigating = useRef(false);
@@ -965,10 +965,11 @@ export const ClipCinemaViewer: React.FC<ClipCinemaViewerProps> = ({
     if (url) { navigator.clipboard.writeText(url); setCopiedUrl(true); setTimeout(() => setCopiedUrl(false), 2000); }
   };
 
-  const handleExport = (destType: string) => {
-    onSendToDestination(clip, destType);
-    setExportedDest(destType);
-    setTimeout(() => setExportedDest(null), 2500);
+  const handleExport = async (destType: string) => {
+    const accepted = await onSendToDestination(clip, destType);
+    if (accepted === false) return;
+    setQueuedDest(destType);
+    setTimeout(() => setQueuedDest(null), 4000);
   };
 
   const handleRefresh = () => { setReloadKey(k => k + 1); };
@@ -1178,7 +1179,8 @@ export const ClipCinemaViewer: React.FC<ClipCinemaViewerProps> = ({
                     <h4 className="text-[10px] font-mono uppercase tracking-wider text-[#888] font-semibold">Sync to Destinations</h4>
                     <div className="grid grid-cols-2 gap-1.5">
                       {destinations.filter(d => d.connected).map(dest => {
-                        const isSynced = exportedDest === dest.type || (clip.syncedTo && clip.syncedTo.includes(dest.type));
+                        const isSynced = Boolean(clip.syncedTo?.includes(dest.type));
+                        const isQueued = queuedDest === dest.type || (clip.exportStatus === 'pending' || clip.exportStatus === 'processing');
                         return (
                           <button
                             key={dest.id}
@@ -1187,11 +1189,13 @@ export const ClipCinemaViewer: React.FC<ClipCinemaViewerProps> = ({
                             className={`p-2 rounded-lg border text-[11px] font-mono transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
                               isSynced
                                 ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-semibold'
-                                : 'bg-[#141414] border-[#262626] text-[#ccc] hover:border-[#3FE769]/50 hover:text-white'
+                                : isQueued
+                                  ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                                  : 'bg-[#141414] border-[#262626] text-[#ccc] hover:border-[#3FE769]/50 hover:text-white'
                             }`}
                           >
                             <span className="truncate">{dest.name}</span>
-                            {isSynced ? <Check className="w-3 h-3 text-emerald-400 shrink-0" /> : <Send className="w-3 h-3 text-slate-400 shrink-0" />}
+                            <span className="shrink-0">{isSynced ? 'Synced' : isQueued ? 'Queued' : <Send className="w-3 h-3 text-slate-400" />}</span>
                           </button>
                         );
                       })}

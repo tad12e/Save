@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -340,50 +340,61 @@ class DestinationSetDefaultView(APIView):
 
 
 class DestinationTestPingView(APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def post(self, request, destination_id):
-        if not request.user or not request.user.is_authenticated:
-            return Response(
-                {'error': 'Authentication required. Please sign in.'},
-                status=status.HTTP_401_UNAUTHORIZED,
-            )
         try:
             dest = Destination.objects.get(pk=destination_id, user=request.user)
         except Destination.DoesNotExist:
             return Response({'status': 'error', 'message': 'Destination not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        target = dest.config.get('target_resource_name', dest.name)
         provider = dest.provider
+        target = (dest.config or {}).get('target_resource_name', dest.name)
+        if provider == 'webhook':
+            return Response(
+                {'status': 'error', 'message': 'Webhook testing is unavailable until safe endpoint validation is implemented.'},
+                status=status.HTTP_501_NOT_IMPLEMENTED,
+            )
 
         from apps.destinations.services import ADAPTERS
         adapter = ADAPTERS.get(provider)
-        if adapter and hasattr(adapter, 'ping'):
-            ping_res = adapter.ping(dest)
-            if not ping_res.get('success'):
-                return Response({
-                    'status': 'error',
-                    'provider': provider,
-                    'target': target,
-                    'latency_ms': ping_res.get('latency_ms', 0),
-                    'message': ping_res.get('error', f'Connection to {dest.name} failed.'),
-                }, status=status.HTTP_400_BAD_REQUEST)
+        if not adapter or not hasattr(adapter, 'ping'):
+            return Response(
+                {'status': 'error', 'message': f'No real connection test is available for {provider}.'},
+                status=status.HTTP_501_NOT_IMPLEMENTED,
+            )
 
+        try:
+            ping_res = adapter.ping(dest)
+        except Exception:
+            logger.exception('Destination ping failed for %s', provider)
+            return Response(
+                {'status': 'error', 'message': f'Could not test the {provider} connection.'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        if not ping_res.get('success'):
             return Response({
-                'status': 'success',
+                'status': 'error',
                 'provider': provider,
                 'target': target,
-                'latency_ms': ping_res.get('latency_ms', 120),
-                'message': ping_res.get('message', f'Connection verified OK to {dest.name} ({target})'),
-            })
+                'latency_ms': ping_res.get('latency_ms'),
+                'message': ping_res.get('error', f'Connection to {dest.name} failed.'),
+            }, status=status.HTTP_502_BAD_GATEWAY)
 
-        latency_ms = 145
+        latency_ms = ping_res.get('latency_ms')
+        if not isinstance(latency_ms, (int, float)):
+            return Response(
+                {'status': 'error', 'message': f'{provider} did not provide a verified response time.'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
         return Response({
             'status': 'success',
             'provider': provider,
-            'target': target,
+            'target': ping_res.get('target', target),
             'latency_ms': latency_ms,
-            'message': f'Connection verified OK to {dest.name} ({target})'
+            'message': ping_res.get('message', f'Connection verified OK to {dest.name} ({target})'),
         })
 
 
@@ -643,23 +654,22 @@ class SpotifyOAuthCallbackView(APIView):
 
 class SpotifyPlaylistsView(APIView):
     """
-    Lists user playlists or creates a new playlist on Spotify.
+    Lists the signed-in user's playlists or creates one on their Spotify account.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def _get_destination(self, request):
-        from apps.destinations.services import get_user_destination
-        user = request.user if (request.user and request.user.is_authenticated) else None
-        if user:
-            dest = Destination.objects.filter(user=user, provider='spotify', is_active=True).first()
-            if dest:
-                return dest
-            return get_user_destination(user, content_type='music')
-        return Destination.objects.filter(provider='spotify', is_active=True).first()
+        return Destination.objects.filter(
+            user=request.user,
+            provider='spotify',
+            is_active=True,
+        ).first()
 
     def get(self, request):
         from apps.destinations.adapters.spotify import SpotifyAdapter
         dest = self._get_destination(request)
+        if not dest:
+            return Response({'error': 'Connect Spotify before viewing playlists.'}, status=status.HTTP_409_CONFLICT)
         adapter = SpotifyAdapter()
         playlists = adapter.get_user_playlists(dest)
         return Response({'playlists': playlists, 'count': len(playlists)})
@@ -671,6 +681,8 @@ class SpotifyPlaylistsView(APIView):
         is_public = bool(request.data.get('is_public', False))
 
         dest = self._get_destination(request)
+        if not dest:
+            return Response({'error': 'Connect Spotify before creating playlists.'}, status=status.HTTP_409_CONFLICT)
         adapter = SpotifyAdapter()
         created = adapter.create_playlist(dest, name=name, description=description, is_public=is_public)
 
@@ -681,19 +693,16 @@ class SpotifyPlaylistsView(APIView):
 
 class SpotifyTrackActionView(APIView):
     """
-    Searches for tracks or directly adds track to a chosen Spotify playlist or Liked Songs.
+    Searches for tracks or adds one to the signed-in user's Spotify account.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def _get_destination(self, request):
-        from apps.destinations.services import get_user_destination
-        user = request.user if (request.user and request.user.is_authenticated) else None
-        if user:
-            dest = Destination.objects.filter(user=user, provider='spotify', is_active=True).first()
-            if dest:
-                return dest
-            return get_user_destination(user, content_type='music')
-        return Destination.objects.filter(provider='spotify', is_active=True).first()
+        return Destination.objects.filter(
+            user=request.user,
+            provider='spotify',
+            is_active=True,
+        ).first()
 
     def post(self, request):
         from apps.destinations.adapters.spotify import SpotifyAdapter
@@ -703,6 +712,8 @@ class SpotifyTrackActionView(APIView):
         query = request.data.get('query', '').strip()
 
         dest = self._get_destination(request)
+        if not dest:
+            return Response({'error': 'Connect Spotify before adding tracks.'}, status=status.HTTP_409_CONFLICT)
         adapter = SpotifyAdapter()
 
         # If track_uri wasn't provided directly, search by query
@@ -721,10 +732,12 @@ class SpotifyTrackActionView(APIView):
         if playlist_id in ('liked', 'liked_songs', 'Favorites', 'Liked Songs'):
             clean_id = track_id or (track_uri.split(':')[-1] if track_uri else '')
             success = adapter.save_track_to_library(dest, clean_id)
+            if not success:
+                return Response({'error': 'Spotify did not confirm saving this track.'}, status=status.HTTP_502_BAD_GATEWAY)
             return Response({
                 'status': 'saved_to_liked_songs',
                 'track_id': clean_id,
-                'success': success,
+                'success': True,
                 'message': 'Track saved to your Spotify Liked Songs library.'
             })
 
@@ -736,15 +749,22 @@ class SpotifyTrackActionView(APIView):
                 playlist_id = clipper_pl['id']
             else:
                 new_pl = adapter.create_playlist(dest, name='🎧 Clipper Tracks')
-                playlist_id = new_pl['id'] if new_pl else 'clipper_tracks_default'
+                if not new_pl:
+                    return Response(
+                        {'error': 'Spotify did not confirm creating a playlist.'},
+                        status=status.HTTP_502_BAD_GATEWAY,
+                    )
+                playlist_id = new_pl['id']
 
         success = adapter.add_track_to_playlist(dest, playlist_id, track_uri)
+        if not success:
+            return Response({'error': 'Spotify did not confirm adding this track.'}, status=status.HTTP_502_BAD_GATEWAY)
         return Response({
             'status': 'added_to_playlist',
             'playlist_id': playlist_id,
             'track_uri': track_uri,
-            'success': success,
-            'message': f'Track successfully added to Spotify playlist ({playlist_id}).'
+            'success': True,
+            'message': f'Track added to Spotify playlist ({playlist_id}).'
         })
 
 
@@ -752,11 +772,10 @@ class SpotifySearchTrackView(APIView):
     """
     Searches Spotify catalog for tracks by keyword, title, or artist.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
         from apps.destinations.adapters.spotify import SpotifyAdapter
-        from apps.destinations.services import get_user_destination
 
         query = request.query_params.get('q', '').strip()
         limit = int(request.query_params.get('limit', 5))
@@ -764,12 +783,13 @@ class SpotifySearchTrackView(APIView):
         if not query:
             return Response({'tracks': [], 'count': 0})
 
-        user = request.user if (request.user and request.user.is_authenticated) else None
-        dest = Destination.objects.filter(user=user, provider='spotify', is_active=True).first() if user else None
-        if not dest and user:
-            dest = get_user_destination(user, content_type='music')
+        dest = Destination.objects.filter(
+            user=request.user,
+            provider='spotify',
+            is_active=True,
+        ).first()
         if not dest:
-            dest = Destination.objects.filter(provider='spotify', is_active=True).first()
+            return Response({'error': 'Connect Spotify before searching tracks.'}, status=status.HTTP_409_CONFLICT)
 
         adapter = SpotifyAdapter()
         tracks = adapter.search_tracks(dest, query, limit=limit)
@@ -781,11 +801,11 @@ class SetMusicProviderView(APIView):
     Updates the user's active/default music streaming provider (e.g. 'spotify' vs 'youtube_music').
     Persists preferred music provider routing in the database.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
         provider = request.data.get('provider', 'spotify')
-        user = request.user if (request.user and request.user.is_authenticated) else None
+        user = request.user
 
         if provider not in ('spotify', 'youtube_music', 'apple_music'):
             return Response({'error': 'Invalid music provider'}, status=status.HTTP_400_BAD_REQUEST)

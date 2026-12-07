@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   X, 
   Mail, 
@@ -11,7 +11,7 @@ import {
   RefreshCw,
   ShieldCheck
 } from 'lucide-react';
-import { signupBackend, signinBackend, verifyOTPBackend, resendOTPBackend } from '../../lib/api';
+import { signupBackend, signinBackend, verifyOTPBackend, resendOTPBackend, googleAuthBackend } from '../../lib/api';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -35,6 +35,73 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
+  const isDark = theme === 'dark' || theme === 'terminal';
+  const googleTokenClient = useRef<any>(null);
+  const authSuccessRef = useRef(onAuthSuccess);
+  const onCloseRef = useRef(onClose);
+  authSuccessRef.current = onAuthSuccess;
+  onCloseRef.current = onClose;
+  const [googleReady, setGoogleReady] = useState(false);
+  const googleClientId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID as string | undefined;
+
+  useEffect(() => {
+    if (!isOpen || mode !== 'SIGNIN' || !googleClientId) return;
+
+    let active = true;
+    const initializeGoogle = () => {
+      const oauth2 = (window as any).google?.accounts?.oauth2;
+      if (!active || !oauth2) return;
+      googleTokenClient.current = oauth2.initTokenClient({
+        client_id: googleClientId,
+        scope: 'openid email profile',
+        callback: async (response: { access_token?: string; error?: string }) => {
+          if (response.error || !response.access_token) {
+            setErrorMsg('Google sign-in was cancelled or could not be completed.');
+            return;
+          }
+          setLoading(true);
+          setErrorMsg(null);
+          setInfoMsg(null);
+          try {
+            const result = await googleAuthBackend(response.access_token);
+            if (!result?.access || !result?.refresh || !result?.user) {
+              throw new Error('Google sign-in returned an incomplete response.');
+            }
+            authSuccessRef.current(result.user, { access: result.access, refresh: result.refresh });
+            onCloseRef.current();
+          } catch (error) {
+            setErrorMsg(error instanceof Error ? error.message : 'Google sign-in failed.');
+          } finally {
+            setLoading(false);
+          }
+        },
+        error_callback: () => setErrorMsg('Google sign-in could not be completed. Please try again.'),
+      });
+      setGoogleReady(true);
+    };
+
+    let script = document.getElementById('google-identity-services') as HTMLScriptElement | null;
+    if ((window as any).google?.accounts?.oauth2) {
+      initializeGoogle();
+    } else if (!script) {
+      script = document.createElement('script');
+      script.id = 'google-identity-services';
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.onload = initializeGoogle;
+      script.onerror = () => active && setErrorMsg('Could not load Google sign-in. Check your connection.');
+      document.head.appendChild(script);
+    } else {
+      script.addEventListener('load', initializeGoogle, { once: true });
+    }
+
+    return () => {
+      active = false;
+      googleTokenClient.current = null;
+      setGoogleReady(false);
+    };
+  }, [isOpen, mode, googleClientId]);
 
   React.useEffect(() => {
     if (initialMode && isOpen) {
@@ -47,8 +114,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   if (!isOpen) return null;
-
-  const isDark = theme === 'dark' || theme === 'terminal';
 
   const handleResetState = () => {
     setErrorMsg(null);
@@ -244,6 +309,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </>
               )}
             </button>
+
+            <div className="space-y-3 pt-1">
+              <div className={`flex items-center gap-3 text-[10px] ${isDark ? 'text-[#666]' : 'text-slate-400'}`}>
+                <span className={`h-px flex-1 ${isDark ? 'bg-[#262626]' : 'bg-slate-200'}`} />
+                <span>OR CONTINUE WITH</span>
+                <span className={`h-px flex-1 ${isDark ? 'bg-[#262626]' : 'bg-slate-200'}`} />
+              </div>
+              {googleClientId ? (
+                <button
+                  type="button"
+                  disabled={!googleReady || loading}
+                  onClick={() => googleTokenClient.current?.requestAccessToken({ prompt: 'select_account' })}
+                  className={`w-full py-3 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${isDark ? 'border-[#262626] text-white hover:bg-[#161616]' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
+                >
+                  Continue with Google
+                </button>
+              ) : (
+                <button type="button" disabled className={`w-full py-3 rounded-xl border text-xs font-semibold opacity-60 cursor-not-allowed ${isDark ? 'border-[#262626] text-[#878787]' : 'border-slate-200 text-slate-500'}`}>
+                  Google sign-in is not configured yet
+                </button>
+              )}
+            </div>
 
             <div className="text-center pt-2">
               <button

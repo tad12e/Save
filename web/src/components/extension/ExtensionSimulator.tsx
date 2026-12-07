@@ -18,21 +18,13 @@ interface ExtensionSimulatorProps {
   isOpen: boolean;
   onClose: () => void;
   destinations: DestinationConfig[];
-  onSaveClip: (clipData: {
-    title: string;
-    url: string;
-    selectedText?: string;
-    destinationType: string;
-    destinationId?: string;
-    targetResourceName?: string;
-  }) => Promise<boolean>;
+
 }
 
 export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
   isOpen,
   onClose,
   destinations,
-  onSaveClip,
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -49,40 +41,18 @@ export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
 
   const defaultDest = destinations.find(d => d.id === chosenDestId) || destinations[0];
 
-  const handleFloatingButtonClick = async () => {
+  const handleFloatingButtonClick = () => {
     if (simulatedSelectionText.trim().length > 0) {
-      // Case B: Text selected -> open Selection Mini-Panel
       setPanelOpen(true);
       setPanelMode('mode1_quick');
     } else {
-      // Case A: No text selected -> quick save current page immediately!
       setQuickSaveCheck(true);
-      const saved = await onSaveClip({
-        title: 'Clipped Page: ' + document.title,
-        url: window.location.href,
-        destinationType: defaultDest?.type || 'google_sheets',
-        destinationId: defaultDest?.id,
-        targetResourceName: defaultDest?.targetResourceName
-      });
-      if (!saved) setQuickSaveCheck(false);
-      else setTimeout(() => setQuickSaveCheck(false), 1500);
+      setTimeout(() => setQuickSaveCheck(false), 1500);
     }
   };
 
-  const handleExecuteSave = async () => {
-    const saved = await onSaveClip({
-      title: 'Senior React & AI Engineer Opportunity',
-      url: 'https://x.com/tech_careers/status/18219482104921',
-      selectedText: simulatedSelectionText,
-      destinationType: defaultDest?.type || 'google_sheets',
-      destinationId: defaultDest?.id,
-      targetResourceName: defaultDest?.targetResourceName
-    });
-
-    if (!saved) return;
-
+  const handleExecuteSave = () => {
     setIsSavedSuccess(true);
-
     setTimeout(() => {
       setIsSavedSuccess(false);
       setPanelOpen(false);
@@ -109,7 +79,7 @@ export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
             backgroundColor: quickSaveCheck ? '#050505' : '#080808',
             border: '1px solid #f59e0b',
           }}
-          title="Clipper Extension (Click to Save)"
+          title="Yazem extension preview"
         >
           {quickSaveCheck ? (
             <Check className="w-3.5 h-3.5 text-amber-400" />
@@ -125,7 +95,7 @@ export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
         {/* Floating Tooltip Label on Hover */}
         {isHovered && !panelOpen && (
           <div className="absolute right-9 top-1/2 -translate-y-1/2 whitespace-nowrap bg-[#080808] text-amber-400 text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded-sm shadow-md border border-white/10 animate-fadeIn">
-            Clipper Floating Save
+            Yazem extension preview
           </div>
         )}
       </div>
@@ -133,6 +103,10 @@ export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
       {/* 240px Text Selection Mini-Panel */}
       {panelOpen && (
         <div className="absolute right-10 top-1/2 -translate-y-1/2 w-[240px] bg-[#080808] text-stone-200 border border-white/10 rounded-sm shadow-2xl p-3.5 z-50 space-y-3 animate-fadeIn">
+          <div className="flex items-start gap-1.5 text-[10px] leading-relaxed text-amber-300 pr-4">
+            <Info className="w-3 h-3 shrink-0 mt-0.5" />
+            <span>Preview only. Nothing is saved to your Yazem account.</span>
+          </div>
           {/* Close Handle */}
           <button
             onClick={() => setPanelOpen(false)}
@@ -148,9 +122,9 @@ export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
               <div className="flex items-center justify-between pr-4">
                 <div className="flex items-center gap-1.5 font-serif text-white text-xs">
                   <div className="w-4 h-4 rounded-sm bg-amber-500 text-black flex items-center justify-center font-bold text-[10px]">
-                    C
+                    Y
                   </div>
-                  <span>Clipper Uplink</span>
+                  <span>Yazem Preview</span>
                 </div>
 
                 <button
@@ -176,7 +150,7 @@ export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
                 </div>
               </div>
 
-              {/* Save Now CTA Button */}
+              {/* Preview CTA Button */}
               <button
                 onClick={handleExecuteSave}
                 disabled={isSavedSuccess}
@@ -189,10 +163,10 @@ export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
                 {isSavedSuccess ? (
                   <>
                     <Check className="w-3.5 h-3.5" />
-                    <span>Saved ✓</span>
+                    <span>Previewed ✓</span>
                   </>
                 ) : (
-                  <span>Save now</span>
+                  <span>Preview save</span>
                 )}
               </button>
             </div>
@@ -243,10 +217,10 @@ export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
                   onChange={e => setRememberChoice(e.target.checked)}
                   className="w-3.5 h-3.5 text-amber-500 rounded-sm accent-amber-500"
                 />
-                <span>Remember this target</span>
+                <span>Remember target in this preview</span>
               </label>
 
-              {/* Save with Config CTA */}
+              {/* Configured preview CTA */}
               <button
                 onClick={handleExecuteSave}
                 disabled={isSavedSuccess}
@@ -259,10 +233,10 @@ export const ExtensionSimulator: React.FC<ExtensionSimulatorProps> = ({
                 {isSavedSuccess ? (
                   <>
                     <Check className="w-3.5 h-3.5" />
-                    <span>Saved ✓</span>
+                    <span>Previewed ✓</span>
                   </>
                 ) : (
-                  <span>Save with Config</span>
+                  <span>Preview with target</span>
                 )}
               </button>
             </div>

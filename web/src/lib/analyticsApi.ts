@@ -499,14 +499,17 @@ function normalizeBackendAnalytics(
     historical_trend: Array.isArray(rawForecast.historical_trend) && rawForecast.historical_trend.length > 0
       ? rawForecast.historical_trend
       : fallback.predictive_forecast.historical_trend,
-    forecast_days: Array.isArray(rawForecast.forecast_days) && rawForecast.forecast_days.length > 0
-      ? rawForecast.forecast_days
-      : fallback.predictive_forecast.forecast_days,
-    projected_total_month: rawForecast.projected_total_month || rawForecast.forecast_next_week_saves || 85,
-    insights: Array.isArray(rawForecast.insights) && rawForecast.insights.length > 0
-      ? rawForecast.insights
-      : fallback.predictive_forecast.insights,
-    leaderboard: rawForecast.leaderboard || fallback.predictive_forecast.leaderboard,
+    forecast_days: Array.isArray(rawForecast.forecast_days) ? rawForecast.forecast_days : [],
+    projected_total_month: typeof rawForecast.projected_total_month === 'number'
+      ? rawForecast.projected_total_month
+      : 0,
+    insights: Array.isArray(rawForecast.insights) ? rawForecast.insights : [],
+    leaderboard: rawForecast.leaderboard || {
+      user_percentile: 0,
+      rank_title: 'Not ranked',
+      points: 0,
+      next_tier_points: 0,
+    },
   };
 
   return {
@@ -710,19 +713,7 @@ function generateClientSynthesizedAnalytics(
     });
   }
 
-  const forecast_days: Array<{ date: string; predicted: number; confidence_high: number; confidence_low: number }> = [];
-  for (let i = 1; i <= 7; i++) {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    const dateStr = `${d.getMonth() + 1}/${d.getDate()}`;
-    const avgRecent = totalClips > 0 ? Math.max(1, Math.round(totalClips / 14)) : 0;
-    forecast_days.push({
-      date: dateStr,
-      predicted: avgRecent,
-      confidence_high: avgRecent > 0 ? avgRecent + 1 : 0,
-      confidence_low: Math.max(0, avgRecent - 1),
-    });
-  }
+  const forecast_days: AnalyticsPayload['predictive_forecast']['forecast_days'] = [];
 
   const activeDestCount = destinations.filter(d => d.connected).length || 2;
   const fallbackTimeSavedHours = totalClips > 0 ? Math.round(totalClips * 0.25 * 10) / 10 : 0;
@@ -916,141 +907,17 @@ function generateClientSynthesizedAnalytics(
         total_reads_completed: totalClips,
       },
     },
-    predictive_forecast: (() => {
-      const upcomingDeadlines = clips.filter((c) => {
-        if (!c.deadline_date) return false;
-        const dTime = new Date(c.deadline_date).getTime();
-        const diffDays = Math.ceil((dTime - now.getTime()) / (1000 * 60 * 60 * 24));
-        return diffDays >= 0 && diffDays <= 7;
-      });
-
-      const nearestDeadline = upcomingDeadlines[0];
-      const urgentDeadlines = upcomingDeadlines.filter((c) => {
-        const dTime = new Date(c.deadline_date!).getTime();
-        return Math.ceil((dTime - now.getTime()) / (1000 * 60 * 60 * 24)) <= 2;
-      });
-
-      const generatedInsights: Array<{
-        id: string;
-        type: 'trend' | 'deadline' | 'streak' | 'opportunity';
-        title: string;
-        description: string;
-        action_text: string;
-        confidence: number;
-        risk_level: 'low' | 'medium' | 'high';
-      }> = [];
-
-      // 1. Deadline Insight
-      if (upcomingDeadlines.length > 0) {
-        const titleSnippet = nearestDeadline?.title ? `"${nearestDeadline.title.slice(0, 32)}..."` : 'Saved opportunity';
-        generatedInsights.push({
-          id: 'ins_deadlines_active',
-          type: 'deadline',
-          title: `${upcomingDeadlines.length} Opportunity Deadline${upcomingDeadlines.length > 1 ? 's' : ''} Expiring Soon`,
-          description: `${titleSnippet} and ${upcomingDeadlines.length - 1} other item(s) have application deadlines approaching within 7 days.`,
-          action_text: 'Review Opportunities Funnel',
-          confidence: 0.98,
-          risk_level: urgentDeadlines.length > 0 ? 'high' : 'medium',
-        });
-      } else {
-        generatedInsights.push({
-          id: 'ins_deadlines_ok',
-          type: 'deadline',
-          title: totalClips === 0 ? 'No Tracked Deadlines' : 'All Tracked Deadlines Current',
-          description: totalClips === 0
-            ? 'You have not saved any opportunities or job applications yet.'
-            : 'Zero urgent or overdue deadlines detected across your research and job pipelines.',
-          action_text: 'Review Opportunities Funnel',
-          confidence: 0.95,
-          risk_level: 'low',
-        });
-      }
-
-      // 2. Growth / Topic Velocity Insight
-      const topCategory = contentBreakdown[0];
-      if (topCategory && topCategory.count > 0) {
-        generatedInsights.push({
-          id: 'ins_topic_trend',
-          type: 'trend',
-          title: `Active Research Ingestion: ${topCategory.name}`,
-          description: `${topCategory.name} represents ${topCategory.percentage}% of your vault with ${topCategory.count} items clipped.`,
-          action_text: 'Inspect Topic Analytics',
-          confidence: 0.94,
-          risk_level: 'low',
-        });
-      } else {
-        generatedInsights.push({
-          id: 'ins_topic_steady',
-          type: 'trend',
-          title: totalClips === 0 ? 'You have not saved anything yet' : 'Knowledge Base Ready',
-          description: totalClips === 0
-            ? 'Your vault is currently empty. Clip articles, jobs, or research to build your activity heatmap and topic analytics.'
-            : `${totalClips} items curated across your research pipelines. Ingestion velocity steady.`,
-          action_text: totalClips === 0 ? 'Start Saving Clips' : 'View Knowledge Matrix',
-          confidence: 0.91,
-          risk_level: 'low',
-        });
-      }
-
-      // 3. Streak Pace Insight
-      const streakMilestone = currentStreak < 7 ? 7 : (currentStreak < 14 ? 14 : (currentStreak < 30 ? 30 : currentStreak + 10));
-      const daysToMilestone = streakMilestone - currentStreak;
-      generatedInsights.push({
-        id: 'ins_streak_pace',
-        type: 'streak',
-        title: totalClips === 0
-          ? 'You have not saved anything yet'
-          : (currentStreak > 0
-            ? `${currentStreak}-Day Active Streak: ${daysToMilestone} Day${daysToMilestone > 1 ? 's' : ''} to Next Milestone`
-            : 'Start Your Consecutive Saving Streak'),
-        description: totalClips === 0
-          ? 'Save your first clip today to initiate a daily learning streak and light up your activity heatmap.'
-          : (currentStreak > 0
-            ? `Consistently ingesting knowledge. Save today's articles to maintain your ${currentStreak}-day momentum.`
-            : 'Save your first clip today to initiate a daily learning streak and unlock gamification achievements.'),
-        action_text: 'View Gamification Badges',
-        confidence: 0.90,
-        risk_level: currentStreak > 0 ? 'low' : 'medium',
-      });
-
-      // Dynamic Leaderboard
-      const points = totalClips === 0 ? 0 : Math.max(150, totalClips * 50 + currentStreak * 100 + activeDestCount * 150);
-      let rank_title = 'Novice Archivist';
-      let next_tier_points = 500;
-      let user_percentile = totalClips === 0 ? 0 : 55;
-
-      if (points >= 3000) {
-        rank_title = 'Diamond Researcher Tier';
-        next_tier_points = 5000;
-        user_percentile = 96;
-      } else if (points >= 1500) {
-        rank_title = 'Platinum Curator Tier';
-        next_tier_points = 3000;
-        user_percentile = 88;
-      } else if (points >= 750) {
-        rank_title = 'Gold Scholar Tier';
-        next_tier_points = 1500;
-        user_percentile = 75;
-      } else if (points >= 300) {
-        rank_title = 'Silver Collector Tier';
-        next_tier_points = 750;
-        user_percentile = 65;
-      }
-
-      const recentSavesCount = historical_trend.slice(-7).reduce((a, b) => a + (b.actual || 0), 0);
-
-      return {
-        historical_trend,
-        forecast_days,
-        projected_total_month: totalClips === 0 ? 0 : Math.max(totalClips, Math.round(recentSavesCount * 4.2)),
-        insights: generatedInsights,
-        leaderboard: {
-          user_percentile,
-          rank_title,
-          points,
-          next_tier_points,
-        },
-      };
-    })(),
+    predictive_forecast: {
+      historical_trend,
+      forecast_days,
+      projected_total_month: 0,
+      insights: [],
+      leaderboard: {
+        user_percentile: 0,
+        rank_title: 'Not ranked',
+        points: 0,
+        next_tier_points: 0,
+      },
+    },
   };
 }

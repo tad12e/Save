@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { 
   authorizeDestinationBackend, 
   testDestinationBackend, 
-  setDefaultDestinationBackend, 
+  setDefaultDestinationBackend,
+  createDestinationLogBackend,
   updateDestinationBackend,
   beautifySheetBackend,
   fetchDestinationsBackend
@@ -293,44 +294,18 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
   const [activeTabInModal, setActiveTabInModal] = useState<'auth' | 'mappings' | 'settings'>('mappings');
 
   useEffect(() => {
-    // Parse oauth_success from search query OR hash query
     const searchParams = new URLSearchParams(window.location.search);
     const hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
     const hashParams = new URLSearchParams(hashQuery);
-    const oauthSuccess = searchParams.get('oauth_success') || hashParams.get('oauth_success');
+    const hasOAuthResult = ['oauth_success', 'oauth_error'].some(
+      key => searchParams.has(key) || hashParams.has(key)
+    );
 
-    if (!oauthSuccess) return;
-
-    setDestinations(previous => {
-      const updated = previous.map(dest => {
-        const matchesType = dest.type === oauthSuccess;
-        const matchesId = Boolean(dest.id && dest.id.includes(oauthSuccess));
-        const matchesName = Boolean(dest.name && dest.name.toLowerCase().includes(oauthSuccess.replace('_', ' ')));
-        if (matchesType || matchesId || matchesName) {
-          const currentResource = dest.targetResourceName || '';
-          return {
-            ...dest,
-            connected: true,
-            status: 'active' as const,
-            lastSync: 'Just now',
-            targetResourceName: currentResource.includes('Connect') ? 'Connected Workspace Sheet' : (dest.targetResourceName || 'Connected Workspace Sheet')
-          };
-        }
-        return dest;
-      });
-      // Save directly to localStorage
-      try {
-        localStorage.setItem('clipper_destinations', JSON.stringify(updated));
-      } catch (e) {
-        console.error(e);
-      }
-      return updated;
-    });
-
-    // Clean URL back to clean #/connections route
-    const cleanUrl = `${window.location.pathname}#/connections`;
-    window.history.replaceState(null, '', cleanUrl);
-  }, [setDestinations]);
+    if (hasOAuthResult) {
+      // OAuth return parameters are navigation hints only. Connection state comes from the signed-in API response.
+      window.history.replaceState(null, '', `${window.location.pathname}#/connections`);
+    }
+  }, []);
 
   // Strictly sync destinations with live Django backend on mount
   useEffect(() => {
@@ -387,55 +362,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
   // Webhook Studio & Payload Runner State (Stitch Part 6)
   const [webhookStudioDest, setWebhookStudioDest] = useState<DestinationConfig | null>(null);
 
-  // Dispatch Test Webhook Payload Simulation
-  const handleWebhookTestDispatch = async (dest: DestinationConfig, customData?: any) => {
-    const pingRes = await testDestinationBackend(dest.id);
-    const latency = pingRes?.latency_ms || Math.floor(Math.random() * 80) + 120;
-    const targetEndpoint = dest.endpointUrl || dest.targetResourceName || 'https://api.yourdomain.com/v1/clips';
-    const clipTitle = customData?.payload?.title || 'Anthropic Claude 3.5 Sonnet Speculative Decoding';
-
-    const responsePayload = {
-      status: 'delivered',
-      statusCode: 200,
-      destinationId: dest.id,
-      endpoint: targetEndpoint,
-      latencyMs: latency,
-      receivedAt: new Date().toISOString(),
-      echoClipTitle: clipTitle,
-      signatureVerified: true,
-      headers: {
-        'content-type': 'application/json',
-        'x-clipper-signature': 'sha256=9f83ab281a4b...',
-        'x-clipper-delivery': `del_${Date.now().toString(36)}`
-      }
-    };
-
-    const newLog: ConnectionSyncLog = {
-      id: `log_${Date.now()}`,
-      destinationId: dest.id,
-      destinationName: dest.name || 'Webhook Gateway',
-      clipTitle: `WEBHOOK TEST DISPATCH: ${clipTitle}`,
-      status: 'success',
-      timestamp: new Date().toISOString(),
-      durationMs: latency,
-      payloadSize: '1.6 KB',
-      details: `POST 200 OK -> ${targetEndpoint} (${latency}ms, HMAC verified)`
-    };
-
-    setLogs(prev => [newLog, ...prev]);
-
-    // Update last sync on webhook destination
-    setDestinations(prev =>
-      prev.map(d => (d.id === dest.id || d.type === 'webhook') ? { ...d, lastSync: 'Just now' } : d)
-    );
-
-    return {
-      status: 'success' as const,
-      statusCode: 200,
-      latencyMs: latency,
-      responseData: responsePayload
-    };
-  };
 
   // Trigger OAuth Modal or Disconnect
   const handleToggleConnect = (dest: DestinationConfig) => {
@@ -476,7 +402,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
         accessType: options.accessType,
         actionType: options.actionType,
         targetResourceName: options.tableName || targetDest.targetResourceName || 'Clipped Vault 2026',
-        accountEmail: targetDest.accountEmail || 'user@gmail.com'
+        accountEmail: targetDest.accountEmail
       });
 
       // Forward browser directly to OAuth permission consent page if auth_url is returned
@@ -496,8 +422,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                 id: backendRes.destination.id,
                 connected: true,
                 status: 'active' as const,
-                lastSync: 'Just now',
-                targetResourceName: options.tableName || d.targetResourceName || 'Production Webhook',
+                lastSync: d.lastSync || 'Never',
+                targetResourceName: options.tableName || d.targetResourceName || 'Target not configured',
                 autoCreateColumns: options.accessType === 'full',
               };
             }
@@ -532,15 +458,40 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
     await setDefaultDestinationBackend(destId);
   };
 
+  const recordTestLog = (log: ConnectionSyncLog) => {
+    setLogs(prev => [log, ...prev]);
+    createDestinationLogBackend({
+      destinationId: log.destinationId,
+      destinationName: log.destinationName,
+      clipTitle: log.clipTitle,
+      status: log.status,
+      durationMs: log.durationMs,
+      details: log.details,
+    }).then(persisted => {
+      if (persisted?.id) {
+        setLogs(prev => prev.map(entry => entry.id === log.id ? persisted : entry));
+      }
+    }).catch(error => console.warn('Could not persist destination test log:', error));
+  };
+
   // Test Ping Connection
   const handleTestPing = async (dest: DestinationConfig) => {
     setTestSyncLoadingId(dest.id);
     setTestSyncSuccessId(null);
 
     try {
+      if (dest.type === 'webhook') {
+        throw new Error('Webhook testing is unavailable until safe endpoint validation is in place.');
+      }
       const pingRes = await testDestinationBackend(dest.id);
-      const latency = pingRes?.latency_ms || Math.floor(Math.random() * 200) + 180;
-      const targetName = pingRes?.target || dest.targetResourceName || 'Endpoint';
+      if (pingRes?.status !== 'success') {
+        throw new Error(pingRes?.message || 'The destination did not confirm a successful test.');
+      }
+      const latency = Number(pingRes.latency_ms);
+      if (!Number.isFinite(latency) || latency < 0) {
+        throw new Error('The destination did not provide a verified response time.');
+      }
+      const targetName = pingRes.target || dest.targetResourceName || dest.name;
 
       setTestSyncLoadingId(null);
       setTestSyncSuccessId(dest.id);
@@ -554,11 +505,11 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
         status: 'success',
         timestamp: new Date().toISOString(),
         durationMs: latency,
-        payloadSize: '0.8 KB',
+        payloadSize: '—',
         details: `Connection verified OK to target "${targetName}" (${latency}ms)`
       };
 
-      setLogs(prev => [newLog, ...prev]);
+      recordTestLog(newLog);
 
       setTimeout(() => {
         setTestSyncSuccessId(null);
@@ -573,10 +524,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
         status: 'failed',
         timestamp: new Date().toISOString(),
         durationMs: 0,
-        payloadSize: '0 KB',
+        payloadSize: '—',
         details: err?.message || 'Could not connect'
       };
-      setLogs(prev => [errLog, ...prev]);
+      recordTestLog(errLog);
     }
   };
 
@@ -612,22 +563,22 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
 
   // Save Modal Configuration
   const handleSaveModalConfig = async (updatedDest: DestinationConfig) => {
-    setDestinations(prev =>
-      prev.map(d => (d.id === updatedDest.id ? updatedDest : d))
-    );
-    setSelectedDestForConfig(null);
-    setWebhookStudioDest(null);
-
-    // Save updated configuration to Django backend
     await updateDestinationBackend(updatedDest.id, {
       name: updatedDest.name,
       config: {
         target_resource_name: updatedDest.targetResourceName,
+        endpoint_url: updatedDest.endpointUrl,
         account_email: updatedDest.accountEmail,
         auto_create_columns: updatedDest.autoCreateColumns,
         field_mappings: updatedDest.fieldMappings,
       }
     });
+
+    setDestinations(prev =>
+      prev.map(d => (d.id === updatedDest.id ? updatedDest : d))
+    );
+    setSelectedDestForConfig(null);
+    setWebhookStudioDest(null);
   };
 
   // Connect Catalog Item from Explore Section
@@ -652,7 +603,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
         status: 'disconnected',
         itemsSyncedCount: 0,
         targetResourceName: item.defaultResourceName,
-        accountEmail: 'user@gmail.com',
+
         fieldMappings: [
           { id: 'm1', sourceField: 'Title', targetField: 'Headline / Title', enabled: true },
           { id: 'm2', sourceField: 'URL', targetField: 'Source Link', enabled: true },
@@ -675,64 +626,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
   });
 
 
-  // Section 2: Recent Activity data (Stitch specification)
-  const defaultRecentActivity = [
-    {
-      id: 'act_1',
-      destination: 'Notion',
-      destinationType: 'notion',
-      clipTitle: 'Anthropic Claude 3.5 Sonnet Speculative Decoding',
-      status: 'success' as const,
-      time: 'Just now',
-      details: 'Sync saved notes and reading tags to database workspace',
-      durationMs: 240,
-      payloadSize: '1.4 KB'
-    },
-    {
-      id: 'act_2',
-      destination: 'Google Sheets',
-      destinationType: 'google_sheets',
-      clipTitle: 'NSF SBIR Phase I Proposal Grant Outline',
-      status: 'success' as const,
-      time: '2m ago',
-      details: 'Appended row to Clipped Opportunities 2026 sheet',
-      durationMs: 310,
-      payloadSize: '2.1 KB'
-    },
-    {
-      id: 'act_3',
-      destination: 'Airtable',
-      destinationType: 'airtable',
-      clipTitle: 'vLLM multi-lora-orchestrator release v0.6.2',
-      status: 'pending' as const,
-      time: '12m ago',
-      details: 'Queued for relational talent pipeline sync',
-      durationMs: 180,
-      payloadSize: '0.9 KB'
-    },
-    {
-      id: 'act_4',
-      destination: 'Webhook',
-      destinationType: 'webhook',
-      clipTitle: 'Keynote: Vector Search with HNSW and pgvector',
-      status: 'success' as const,
-      time: '45m ago',
-      details: 'POST JSON payload delivered with status 200',
-      durationMs: 145,
-      payloadSize: '3.2 KB'
-    },
-    {
-      id: 'act_5',
-      destination: 'Webhook',
-      destinationType: 'webhook',
-      clipTitle: 'Latent Space: OpenAI Real-Time API Architecture',
-      status: 'failed' as const,
-      time: '1h ago',
-      details: 'Failed to deliver payload: 504 Gateway Timeout',
-      durationMs: 3020,
-      payloadSize: '1.8 KB'
-    }
-  ];
 
   const dynamicActivityItems = (logs || [])
     .filter(l => !l.clipTitle?.startsWith('OAUTH GRANT'))
@@ -741,19 +634,22 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
     destination: l.destinationName,
     destinationType: l.destinationName.toLowerCase().includes('notion') ? 'notion' : l.destinationName.toLowerCase().includes('sheet') ? 'google_sheets' : l.destinationName.toLowerCase().includes('airtable') ? 'airtable' : 'webhook',
     clipTitle: l.clipTitle,
-    status: (l.status === 'failed' ? 'failed' : l.status === 'warning' ? 'pending' : 'success') as 'success' | 'pending' | 'failed',
-    time: l.timestamp ? (
-      Math.abs(Date.now() - new Date(l.timestamp).getTime()) < 60000 
-        ? 'Just now' 
-        : `${Math.round(Math.abs(Date.now() - new Date(l.timestamp).getTime()) / 60000)}m ago`
-    ) : 'Just now',
+    status: l.status === 'failed' ? 'failed' : l.status === 'success' ? 'success' : 'pending',
+    time: l.timestamp && Number.isFinite(Date.parse(l.timestamp)) ? (
+      Math.abs(Date.now() - Date.parse(l.timestamp)) < 60000
+        ? 'Just now'
+        : `${Math.round(Math.abs(Date.now() - Date.parse(l.timestamp)) / 60000)}m ago`
+    ) : 'Time unavailable',
     details: l.details,
     durationMs: l.durationMs,
     payloadSize: l.payloadSize
   }));
 
-  // Real activity only from live logs - no mock logs!
+  // Recent activity comes from actual connection/export logs; never invent example rows.
   const allActivityItems = dynamicActivityItems;
+  const activityEmptyMessage = allActivityItems.length === 0
+    ? 'No connection activity yet. Test a connected destination or queue an export to see activity here.'
+    : `No activity found matching "${activitySearchQuery}" with status "${activityStatusFilter}".`;
 
   const filteredActivity = allActivityItems.filter(item => {
     const matchesStatus = activityStatusFilter === 'all' || item.status === activityStatusFilter;
@@ -824,7 +720,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
     status: 'disconnected' as const,
     lastSync: 'Never',
     itemsSyncedCount: 0,
-    targetResourceName: 'Production Webhook',
+    targetResourceName: 'Target not configured',
     syncFrequency: 'instant' as const,
     autoCreateColumns: true,
     fieldMappings: []
@@ -1068,10 +964,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                       />
                       <span>
                         {testSyncLoadingId === notionDest.id
-                          ? 'Syncing...'
+                          ? 'Testing...'
                           : testSyncSuccessId === notionDest.id
-                          ? 'Synced!'
-                          : 'Sync'}
+                          ? 'Verified'
+                          : 'Test'}
                       </span>
                     </button>
                     <button
@@ -1210,7 +1106,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                   >
                     <FileSpreadsheet className="w-4 h-4 text-slate-400 shrink-0" />
                     <span className="text-xs font-medium truncate">
-                      Target: {sheetsDest.targetResourceName && !sheetsDest.targetResourceName.includes('Connect') ? sheetsDest.targetResourceName : 'Clipper Opportunities 2026.xlsx'}
+                      Target: {sheetsDest.targetResourceName && !sheetsDest.targetResourceName.includes('Connect') ? sheetsDest.targetResourceName : 'No target selected'}
                     </span>
                   </div>
                 ) : (
@@ -1226,7 +1122,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                   }`}
                 >
                   <span className={`text-xs ${isDark ? 'text-[#878787]' : 'text-slate-400'}`}>
-                    Last synced {sheetsDest.lastSync && sheetsDest.lastSync !== 'Never' ? sheetsDest.lastSync : 'Just now'}
+                    Last synced {sheetsDest.lastSync && sheetsDest.lastSync !== 'Never' ? sheetsDest.lastSync : 'Not synced yet'}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -1246,10 +1142,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                       />
                       <span>
                         {testSyncLoadingId === sheetsDest.id
-                          ? 'Syncing...'
+                          ? 'Testing...'
                           : testSyncSuccessId === sheetsDest.id
-                          ? 'Synced!'
-                          : 'Sync'}
+                          ? 'Verified'
+                          : 'Test'}
                       </span>
                     </button>
                     <button
@@ -1394,7 +1290,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                       type="button"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${testSyncLoadingId === airtableDest.id ? 'animate-spin text-[#3FE769]' : ''}`} />
-                      <span>{testSyncLoadingId === airtableDest.id ? 'Syncing...' : testSyncSuccessId === airtableDest.id ? 'Synced!' : 'Sync'}</span>
+                      <span>{testSyncLoadingId === airtableDest.id ? 'Testing...' : testSyncSuccessId === airtableDest.id ? 'Verified' : 'Test'}</span>
                     </button>
                     <button
                       aria-label="Settings"
@@ -1511,7 +1407,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                   >
                     <Zap className="w-4 h-4 text-purple-400 shrink-0" />
                     <span className="text-xs font-medium truncate">
-                      Target: {webhookDest.targetResourceName || 'Production Webhook'}
+                      Target: {webhookDest.targetResourceName || 'Target not configured'}
                     </span>
                   </div>
                 ) : (
@@ -1526,17 +1422,15 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                   </span>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => handleTestPing(webhookDest)}
-                      disabled={testSyncLoadingId === webhookDest.id}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
-                        isDark
-                          ? 'text-[#D1D5DB] hover:text-[#3FE769] hover:bg-[#1C1B1B] border-[#2A2A2A] bg-[#141414]'
-                          : 'text-slate-600 hover:text-[#2D6A4F] hover:bg-slate-50 border-slate-200'
+                      disabled
+                      title="Webhook delivery testing is unavailable until safe endpoint validation is implemented."
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-not-allowed opacity-60 ${
+                        isDark ? 'text-[#D1D5DB] border-[#2A2A2A] bg-[#141414]' : 'text-slate-600 border-slate-200 bg-slate-50'
                       }`}
                       type="button"
                     >
                       <Zap className="w-3.5 h-3.5 text-amber-500" />
-                      <span>{testSyncLoadingId === webhookDest.id ? 'Testing...' : 'Test'}</span>
+                      <span>Test unavailable</span>
                     </button>
                     <button
                       aria-label="Webhook Studio & Payload Runner"
@@ -1679,7 +1573,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                       type="button"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${testSyncLoadingId === spotifyDest.id ? 'animate-spin text-[#3FE769]' : ''}`} />
-                      <span>{testSyncLoadingId === spotifyDest.id ? 'Syncing...' : testSyncSuccessId === spotifyDest.id ? 'Synced!' : 'Sync'}</span>
+                      <span>{testSyncLoadingId === spotifyDest.id ? 'Testing...' : testSyncSuccessId === spotifyDest.id ? 'Verified' : 'Test'}</span>
                     </button>
                     <button
                       aria-label="Settings"
@@ -1821,7 +1715,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                       type="button"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${testSyncLoadingId === ytMusicDest.id ? 'animate-spin text-[#3FE769]' : ''}`} />
-                      <span>{testSyncLoadingId === ytMusicDest.id ? 'Syncing...' : testSyncSuccessId === ytMusicDest.id ? 'Synced!' : 'Sync'}</span>
+                      <span>{testSyncLoadingId === ytMusicDest.id ? 'Testing...' : testSyncSuccessId === ytMusicDest.id ? 'Verified' : 'Test'}</span>
                     </button>
                     <button
                       aria-label="Settings"
@@ -1955,7 +1849,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                   <tr>
                     <td colSpan={4} className="py-8 text-center">
                       <p className={`text-xs ${isDark ? 'text-[#878787]' : 'text-slate-400'}`}>
-                        No activity found matching "{activitySearchQuery}" with status "{activityStatusFilter}"
+                        {activityEmptyMessage}
                       </p>
                     </td>
                   </tr>
@@ -2123,7 +2017,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
           }}
           isDark={isDark}
           onSave={handleSaveModalConfig}
-          onSendTest={handleWebhookTestDispatch}
         />
       )}
 
@@ -2184,7 +2077,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
               </button>
             </div>
 
-            {/* Modal Filters & Simulation */}
+            {/* Modal Filters */}
             <div
               className={`p-4 border-b flex items-center justify-between gap-4 flex-wrap ${
                 isDark ? 'border-[#1F1F1F] bg-[#0E0E0E]' : 'border-slate-100 bg-white'
@@ -2215,23 +2108,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const randomDest = destinations[Math.floor(Math.random() * destinations.length)];
-                    handleTestPing(randomDest);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
-                    isDark
-                      ? 'border-[#2D6A4F]/60 text-[#3FE769] bg-[#142318]/60 hover:bg-[#142318]'
-                      : 'border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                  }`}
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Simulate Web Clip Event</span>
-                </button>
-              </div>
+
             </div>
 
             {/* Modal Table Content */}
@@ -2251,7 +2128,15 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                   </tr>
                 </thead>
                 <tbody className={`divide-y text-sm ${isDark ? 'divide-[#1A1A1A]' : 'divide-slate-50'}`}>
-                  {filteredActivity.map(item => (
+                  {filteredActivity.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center">
+                        <p className={`text-xs ${isDark ? 'text-[#878787]' : 'text-slate-400'}`}>
+                          {activityEmptyMessage}
+                        </p>
+                      </td>
+                    </tr>
+                  ) : filteredActivity.map(item => (
                     <tr
                       key={item.id}
                       className={`transition-colors ${
@@ -2325,7 +2210,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({
                           isDark ? 'text-[#878787]' : 'text-slate-500'
                         }`}
                       >
-                        {item.durationMs || 220}ms
+                        {item.durationMs > 0 ? `${item.durationMs}ms` : '—'}
                       </td>
                       <td
                         className={`py-3 px-2 text-right text-xs whitespace-nowrap ${
@@ -2403,7 +2288,7 @@ const DisconnectConfirmationModal: React.FC<{
 interface ModalProps {
   dest: DestinationConfig;
   onClose: () => void;
-  onSave: (updated: DestinationConfig) => void;
+  onSave: (updated: DestinationConfig) => Promise<void>;
   onReauthorize?: (dest: DestinationConfig) => void;
   activeTab: 'auth' | 'mappings' | 'settings';
   setActiveTab: (tab: 'auth' | 'mappings' | 'settings') => void;
@@ -2420,6 +2305,20 @@ const DestinationConfigModal: React.FC<ModalProps> = ({
   const [formData, setFormData] = useState<DestinationConfig>({ ...dest });
   const [newMappingSource, setNewMappingSource] = useState('Tags');
   const [newMappingTarget, setNewMappingTarget] = useState('Custom Column');
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const handleSaveConfiguration = async () => {
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await onSave(formData);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save destination settings.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const handleToggleMapping = (mappingId: string) => {
     setFormData(prev => ({
@@ -2655,7 +2554,7 @@ const DestinationConfigModal: React.FC<ModalProps> = ({
                     </label>
                     <input
                       type="email"
-                      value={formData.accountEmail || 'user@gmail.com'}
+                      value={formData.accountEmail || ''}
                       onChange={(e) => setFormData({ ...formData, accountEmail: e.target.value })}
                       placeholder="account@gmail.com"
                       className="w-full px-3.5 py-2 bg-[#050505] text-stone-200 rounded-sm border border-white/10 font-sans text-xs focus:border-amber-500 focus:outline-none"
@@ -2704,16 +2603,17 @@ const DestinationConfigModal: React.FC<ModalProps> = ({
                 </label>
                 <input
                   type="password"
-                  value={formData.authKeyMasked || '••••••••••••••••'}
+                  value={formData.authKeyMasked || ''}
                   onChange={(e) => setFormData({ ...formData, authKeyMasked: e.target.value })}
+                  placeholder="Managed by the connected provider"
                   className="w-full px-3.5 py-2 bg-[#050505] text-stone-200 rounded-sm border border-white/10 font-mono focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
               <div className="p-3 bg-[#050505] border border-white/5 rounded-sm text-stone-300 flex items-center justify-between">
-                <span className="font-mono text-[11px] text-amber-500">OAuth Token Status: Authorized</span>
-                <span className="text-[9px] font-mono uppercase tracking-widest bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-sm">
-                  ACTIVE TOKEN
+                <span className="font-mono text-[11px] text-stone-300">Connection status</span>
+                <span className={`text-[9px] font-mono uppercase tracking-widest px-2 py-0.5 rounded-sm ${formData.connected ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-stone-800 text-stone-400 border border-stone-700'}`}>
+                  {formData.connected ? 'Connected' : 'Not connected'}
                 </span>
               </div>
             </div>
@@ -2754,19 +2654,26 @@ const DestinationConfigModal: React.FC<ModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 border-t border-white/5 bg-[#050505] flex items-center justify-end gap-3">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-sm text-xs font-mono uppercase tracking-wider text-stone-400 hover:text-white transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => onSave(formData)}
-            className="px-5 py-2 rounded-sm text-xs font-mono uppercase tracking-wider font-semibold bg-amber-500 hover:bg-amber-400 text-black shadow-md transition-all"
-          >
-            Save Configuration
-          </button>
+        <div className="p-4 border-t border-white/5 bg-[#050505] flex flex-wrap items-center justify-between gap-3">
+          {saveError && <p role="alert" className="text-xs text-rose-400">{saveError}</p>}
+          <div className="ml-auto flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSaving}
+              className="px-4 py-2 rounded-sm text-xs font-mono uppercase tracking-wider text-stone-400 hover:text-white transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveConfiguration}
+              disabled={isSaving}
+              className="px-5 py-2 rounded-sm text-xs font-mono uppercase tracking-wider font-semibold bg-amber-500 hover:bg-amber-400 text-black shadow-md transition-all disabled:opacity-50"
+            >
+              {isSaving ? 'Saving…' : 'Save Configuration'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -2779,16 +2686,7 @@ interface WebhookStudioModalProps {
   onClose: () => void;
   isDark: boolean;
   dest: DestinationConfig;
-  onSave: (updated: DestinationConfig) => void;
-  onSendTest: (
-    dest: DestinationConfig,
-    customPayload?: any
-  ) => Promise<{
-    status: 'success' | 'error';
-    statusCode: number;
-    latencyMs: number;
-    responseData?: any;
-  }>;
+  onSave: (updated: DestinationConfig) => Promise<void>;
 }
 
 const WebhookStudioModal: React.FC<WebhookStudioModalProps> = ({
@@ -2797,7 +2695,6 @@ const WebhookStudioModal: React.FC<WebhookStudioModalProps> = ({
   isDark,
   dest,
   onSave,
-  onSendTest,
 }) => {
   const [activeTab, setActiveTab] = useState<'studio' | 'endpoint' | 'headers' | 'tester'>('studio');
   const [codeLang, setCodeLang] = useState<'json' | 'curl' | 'node' | 'python' | 'ts'>('json');
@@ -2811,9 +2708,7 @@ const WebhookStudioModal: React.FC<WebhookStudioModalProps> = ({
       'https://api.yourdomain.com/v1/clips'
   );
   const [secretKey, setSecretKey] = useState(
-    dest.authKeyMasked && !dest.authKeyMasked.includes('•••')
-      ? dest.authKeyMasked
-      : 'whsec_99a8b1c4e72f09d832b412'
+    dest.authKeyMasked && !dest.authKeyMasked.includes('•••') ? dest.authKeyMasked : ''
   );
   const [retryPolicy, setRetryPolicy] = useState<'none' | 'retry_3' | 'retry_5'>('retry_3');
   const [subscribeSave, setSubscribeSave] = useState(true);
@@ -2827,15 +2722,8 @@ const WebhookStudioModal: React.FC<WebhookStudioModalProps> = ({
     { id: 'h3', key: 'User-Agent', value: 'Clipper-Webhook-Agent/2.0' },
   ]);
 
-  // Live runner state
-  const [isDispatching, setIsDispatching] = useState(false);
-  const [testResult, setTestResult] = useState<{
-    success: boolean;
-    statusCode: number;
-    latencyMs: number;
-    timestamp: string;
-    body: any;
-  } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -2967,53 +2855,23 @@ export interface ClipperWebhookPayload {
     setHeaders(prev => prev.filter(h => h.id !== id));
   };
 
-  const handleExecuteTest = async () => {
-    setIsDispatching(true);
+  const handleSaveWebhookSettings = async () => {
+    setIsSaving(true);
+    setSaveError(null);
     try {
-      const res = await onSendTest(
-        {
-          ...dest,
-          endpointUrl,
-          targetResourceName: endpointUrl,
-        },
-        samplePayload
-      );
-
-      setTestResult({
-        success: res.status === 'success',
-        statusCode: res.statusCode || 200,
-        latencyMs: res.latencyMs || 142,
-        timestamp: new Date().toLocaleTimeString(),
-        body: res.responseData || {
-          status: 'success',
-          received: true,
-          endpoint: endpointUrl,
-        },
+      await onSave({
+        ...dest,
+        targetResourceName: endpointUrl,
+        endpointUrl,
+        connected: dest.connected,
+        status: dest.status,
       });
-    } catch (err) {
-      setTestResult({
-        success: false,
-        statusCode: 500,
-        latencyMs: 380,
-        timestamp: new Date().toLocaleTimeString(),
-        body: { error: 'Endpoint unreachable or network timeout' },
-      });
+      onClose();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save webhook settings.');
     } finally {
-      setIsDispatching(false);
+      setIsSaving(false);
     }
-  };
-
-  const handleSaveAndDeploy = () => {
-    onSave({
-      ...dest,
-      connected: true,
-      status: 'active',
-      targetResourceName: endpointUrl,
-      endpointUrl,
-      authKeyMasked: secretKey,
-      syncFrequency: retryPolicy === 'none' ? 'instant' : 'instant',
-    });
-    onClose();
   };
 
   return (
@@ -3062,7 +2920,7 @@ export interface ClipperWebhookPayload {
                 </span>
               </div>
               <p className={`text-xs mt-0.5 ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>
-                Configure target endpoint, inspect structured JSON schemas, and test live HTTP deliveries.
+                Configure the endpoint and inspect example payloads. Live test delivery is currently unavailable.
               </p>
             </div>
           </div>
@@ -3089,7 +2947,7 @@ export interface ClipperWebhookPayload {
             { id: 'studio', label: 'Payload Studio', icon: Code2 },
             { id: 'endpoint', label: 'Endpoint & Security', icon: Globe },
             { id: 'headers', label: 'Custom Headers', icon: Sliders },
-            { id: 'tester', label: 'Live Test Runner', icon: Zap },
+            { id: 'tester', label: 'Test (Unavailable)', icon: Zap },
           ].map(tab => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -3445,116 +3303,37 @@ export interface ClipperWebhookPayload {
             </div>
           )}
 
-          {/* TAB 4: LIVE TEST RUNNER */}
+          {/* TAB 4: TEST DELIVERY STATUS */}
           {activeTab === 'tester' && (
-            <div className="space-y-4">
-              <div
-                className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
-                  isDark ? 'bg-[#121212] border-[#222222]' : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                <div>
-                  <h4 className={`text-sm font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    Live Test Delivery
-                  </h4>
-                  <p className={`text-xs mt-0.5 ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>
-                    Send a test payload to <code className="font-mono">{endpointUrl}</code> and verify roundtrip response.
-                  </p>
-                </div>
-                <button
-                  onClick={handleExecuteTest}
-                  disabled={isDispatching}
-                  type="button"
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium text-white shadow-md transition-all cursor-pointer ${
-                    isDark
-                      ? 'bg-[#2D6A4F] hover:bg-[#388562] border border-[#3FE769]/30 hover:border-[#3FE769]/60'
-                      : 'bg-[#2D6A4F] hover:bg-[#40916C]'
-                  }`}
-                >
-                  {isDispatching ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Dispatching...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Dispatch Test Payload</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Test Flight Output */}
-              {testResult && (
-                <div
-                  className={`rounded-2xl border p-4 space-y-3 animate-fadeIn ${
-                    testResult.success
-                      ? isDark
-                        ? 'bg-[#0E1B12] border-[#214328]'
-                        : 'bg-emerald-50/50 border-emerald-200'
-                      : isDark
-                      ? 'bg-rose-950/30 border-rose-900/50'
-                      : 'bg-rose-50 border-rose-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                          testResult.success
-                            ? isDark
-                              ? 'bg-[#142318] text-[#3FE769] border border-[#2D6A4F]'
-                              : 'bg-emerald-100 text-emerald-800'
-                            : 'bg-rose-100 text-rose-800'
-                        }`}
-                      >
-                        <span className={`w-2 h-2 rounded-full ${testResult.success ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                        HTTP {testResult.statusCode} OK
-                      </span>
-                      <span className={`text-xs font-mono ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>
-                        Roundtrip: {testResult.latencyMs}ms
-                      </span>
-                    </div>
-                    <span className={`text-[11px] ${isDark ? 'text-[#878787]' : 'text-slate-400'}`}>
-                      Verified at {testResult.timestamp}
-                    </span>
-                  </div>
-
-                  <p className={`text-xs ${isDark ? 'text-stone-300' : 'text-slate-600'}`}>
-                    Test delivery verified successfully. A new audit event has been recorded in the Recent Activity table.
-                  </p>
-
-                  <div
-                    className={`p-3 rounded-xl border text-xs font-mono overflow-auto max-h-40 leading-relaxed ${
-                      isDark ? 'bg-[#050505] border-[#181818] text-emerald-400' : 'bg-white border-slate-200 text-slate-800'
-                    }`}
-                  >
-                    {JSON.stringify(testResult.body, null, 2)}
-                  </div>
-                </div>
-              )}
+            <div
+              role="status"
+              className={`rounded-2xl border p-4 text-sm ${
+                isDark ? 'bg-[#121212] border-[#222222] text-stone-300' : 'bg-slate-50 border-slate-200 text-slate-700'
+              }`}
+            >
+              Webhook test delivery is unavailable in this version. No request has been sent to your endpoint.
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
         <div
-          className={`p-4 border-t flex items-center justify-between ${
+          className={`p-4 border-t flex flex-wrap items-center justify-between gap-3 ${
             isDark ? 'border-[#1F1F1F] bg-[#0A0A0A]' : 'border-slate-100 bg-slate-50/70'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <ShieldCheck className={`w-4 h-4 ${isDark ? 'text-[#3FE769]' : 'text-[#2D6A4F]'}`} />
+          <div className="flex flex-col gap-1">
             <span className={`text-xs ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>
-              TLS 1.3 • HMAC-SHA256 Signed Deliveries
+              Saving updates endpoint settings only; it does not deploy or test the webhook.
             </span>
+            {saveError && <span role="alert" className="text-xs text-rose-400">{saveError}</span>}
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className={`px-4 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+              disabled={isSaving}
+              className={`px-4 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
                 isDark
                   ? 'bg-[#1C1C1C] text-white hover:bg-[#252525] border border-[#2E2E2E]'
                   : 'bg-slate-200 text-slate-800 hover:bg-slate-300'
@@ -3564,14 +3343,15 @@ export interface ClipperWebhookPayload {
             </button>
             <button
               type="button"
-              onClick={handleSaveAndDeploy}
-              className={`px-5 py-1.5 rounded-xl text-xs font-medium text-white shadow-md transition-all cursor-pointer ${
+              onClick={handleSaveWebhookSettings}
+              disabled={isSaving}
+              className={`px-5 py-1.5 rounded-xl text-xs font-medium text-white shadow-md transition-all cursor-pointer disabled:opacity-50 ${
                 isDark
                   ? 'bg-[#2D6A4F] hover:bg-[#388562] border border-[#3FE769]/30 hover:border-[#3FE769]/60'
                   : 'bg-[#2D6A4F] hover:bg-[#40916C]'
               }`}
             >
-              Save & Deploy Webhook
+              {isSaving ? 'Saving…' : 'Save Webhook Settings'}
             </button>
           </div>
         </div>
@@ -4135,7 +3915,7 @@ const OAuthConnectModal: React.FC<OAuthModalProps> = ({ dest, onClose, onGrant, 
                   : 'bg-white text-slate-800 border-slate-200 shadow-xs'
               }`}
             >
-              {dest.accountEmail || 'user@gmail.com'}
+              {dest.accountEmail || 'Not provided'}
             </span>
           </div>
 

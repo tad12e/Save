@@ -8,7 +8,7 @@ interface ManualAddClipModalProps {
   destinations: DestinationConfig[];
   customPages?: CustomPageConfig[];
   initialPageId?: string;
-  onAddClip: (newClip: ClipItem) => void;
+  onAddClip: (newClip: ClipItem) => boolean | void | Promise<boolean | void>;
 }
 
 export const ManualAddClipModal: React.FC<ManualAddClipModalProps> = ({
@@ -25,15 +25,19 @@ export const ManualAddClipModal: React.FC<ManualAddClipModalProps> = ({
   const [type, setType] = useState<ClipType>('job');
   const [selectedPageId, setSelectedPageId] = useState<string>(initialPageId || '');
   const [storageMode, setStorageMode] = useState<StorageMode>('cloud');
-  const [tagsText, setTagsText] = useState('Remote, React, HighPay');
+  const [tagsText, setTagsText] = useState('');
   const [company, setCompany] = useState('');
   const [salary, setSalary] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !url) return;
+    if (!title || !url || isSaving) return;
+    setErrorMessage(null);
+    setIsSaving(true);
 
     const tags = tagsText.split(',').map(t => t.trim()).filter(Boolean);
 
@@ -52,7 +56,7 @@ export const ManualAddClipModal: React.FC<ManualAddClipModalProps> = ({
       tags: tags.length ? tags : ['Saved'],
       createdAt: new Date().toISOString(),
       sourceApp: 'Web App',
-      syncedTo: destinations.filter(d => d.connected).map(d => d.type),
+      syncedTo: [],
       storageMode,
       pageId: selectedPageId || undefined,
       faviconUrl: `https://www.google.com/s2/favicons?domain=${domain}&sz=64`,
@@ -62,15 +66,24 @@ export const ManualAddClipModal: React.FC<ManualAddClipModalProps> = ({
       }
     };
 
-    onAddClip(createdClip);
-    onClose();
-
-    // Reset form
-    setTitle('');
-    setUrl('');
-    setSelectedText('');
-    setCompany('');
-    setSalary('');
+    try {
+      const saved = await onAddClip(createdClip);
+      if (saved === false) {
+        setErrorMessage('The clip was not saved. Check your connection and try again.');
+        return;
+      }
+      onClose();
+      setTitle('');
+      setUrl('');
+      setSelectedText('');
+      setCompany('');
+      setSalary('');
+      setTagsText('');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'The clip could not be saved.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -99,7 +112,12 @@ export const ManualAddClipModal: React.FC<ManualAddClipModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs bg-[#0A0A0A] overflow-y-auto custom-scrollbar flex-1">
-          
+          {errorMessage && (
+            <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-rose-300">
+              {errorMessage}
+            </p>
+          )}
+
           {/* STORAGE CHOICE SELECTOR */}
           <div className="space-y-1.5">
             <label className="block text-[11px] font-medium uppercase tracking-wider text-[#A1A1A1] flex items-center gap-1.5">
@@ -118,7 +136,7 @@ export const ManualAddClipModal: React.FC<ManualAddClipModalProps> = ({
                 <span className="flex items-center gap-1.5 uppercase text-[11px] font-semibold text-white">
                   <Cloud className="w-3.5 h-3.5 text-blue-400" /> Cloud Storage
                 </span>
-                <span className="text-[10px] text-[#878787]">Synced across all devices.</span>
+                <span className="text-[10px] text-[#878787]">Saved to your Yazem account.</span>
               </button>
 
               <button
@@ -133,7 +151,7 @@ export const ManualAddClipModal: React.FC<ManualAddClipModalProps> = ({
                 <span className="flex items-center gap-1.5 uppercase text-[11px] font-semibold text-white">
                   <HardDrive className="w-3.5 h-3.5 text-[#3FE769]" /> Local Device
                 </span>
-                <span className="text-[10px] text-[#878787]">Private & available offline.</span>
+                <span className="text-[10px] text-[#878787]">Stored in this browser only; not uploaded.</span>
               </button>
             </div>
           </div>
@@ -252,16 +270,18 @@ export const ManualAddClipModal: React.FC<ManualAddClipModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 bg-[#141414] text-[#878787] hover:text-white border border-[#262626] rounded-xl font-sans text-xs transition-colors cursor-pointer"
+              disabled={isSaving}
+              className="px-4 py-2.5 bg-[#141414] text-[#878787] hover:text-white border border-[#262626] rounded-xl font-sans text-xs transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[#3FE769] hover:bg-[#34c759] text-black font-sans font-semibold text-xs uppercase tracking-wider rounded-xl shadow-[0_0_15px_rgba(63,231,105,0.2)] flex items-center gap-2 cursor-pointer transition-all"
+              disabled={isSaving}
+              className="px-5 py-2.5 bg-[#3FE769] hover:bg-[#34c759] text-black font-sans font-semibold text-xs uppercase tracking-wider rounded-xl shadow-[0_0_15px_rgba(63,231,105,0.2)] flex items-center gap-2 cursor-pointer transition-all disabled:opacity-60 disabled:cursor-wait"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Save Clip</span>
+              <span>{isSaving ? 'Saving…' : 'Save Clip'}</span>
             </button>
           </div>
         </form>

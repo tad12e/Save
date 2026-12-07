@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ClipItem, ClipType, DestinationConfig, CustomPageConfig, CustomCategoryConfig, StorageMode, GroupByDimension } from '../../types';
+import { ClipItem, ClipType, DestinationConfig, CustomPageConfig, CustomCategoryConfig, GroupByDimension } from '../../types';
 import { CreateCustomCategoryModal } from '../modals/CreateCustomCategoryModal';
-import { fetchCustomCategoriesBackend, createCustomCategoryBackend, deleteCustomCategoryBackend, updateClipBackend } from '../../lib/api';
+import { fetchCustomCategoriesBackend, createCustomCategoryBackend, deleteCustomCategoryBackend, updateClipBackend, deleteClipBackend } from '../../lib/api';
 import { getStoredCustomCategories, saveStoredCustomCategories } from '../../lib/storage';
 import { PolymorphicClipCard } from '../cards/PolymorphicClipCard';
 import { ClipMediaPreview } from '../cards/ClipMediaPreview';
@@ -532,7 +532,8 @@ interface ClipsPageProps {
   customPages?: CustomPageConfig[];
   searchQuery: string;
   onOpenManualAddModal: () => void;
-  onSendToDestination: (clip: ClipItem, destType: string) => void;
+  onSendToDestination: (clip: ClipItem, destType: string) => boolean | void | Promise<boolean | void>;
+  accountKey?: string | null;
   theme?: 'terminal' | 'dark' | 'light';
 }
 
@@ -544,6 +545,7 @@ export const ClipsPage: React.FC<ClipsPageProps> = ({
   searchQuery,
   onOpenManualAddModal,
   onSendToDestination,
+  accountKey = null,
   theme = 'terminal'
 }) => {
   const isDark = theme === 'dark' || theme === 'terminal';
@@ -565,27 +567,34 @@ export const ClipsPage: React.FC<ClipsPageProps> = ({
   const [currentPage, setCurrentPage] = useState<number>(1);
   const itemsPerPage = 9;
   const [detailModalClip, setDetailModalClip] = useState<ClipItem | null>(null);
-  const [syncedState, setSyncedState] = useState<{ [key: string]: boolean }>({});
+  const [queuedState, setQueuedState] = useState<{ [key: string]: boolean }>({});
   const [localSearch, setLocalSearch] = useState<string>(searchQuery || '');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [customCategories, setCustomCategories] = useState<CustomCategoryConfig[]>(() => getStoredCustomCategories());
+  const [customCategories, setCustomCategories] = useState<CustomCategoryConfig[]>([]);
   const [isCreateCatModalOpen, setIsCreateCatModalOpen] = useState(false);
   const [createCatDimension, setCreateCatDimension] = useState<GroupByDimension>('intent');
 
   useEffect(() => {
+    if (!accountKey) {
+      setCustomCategories([]);
+      return;
+    }
+
+    let cancelled = false;
+    setCustomCategories(getStoredCustomCategories(accountKey));
     fetchCustomCategoriesBackend().then(backendCats => {
-      if (backendCats && Array.isArray(backendCats) && backendCats.length > 0) {
-        setCustomCategories(backendCats);
-        saveStoredCustomCategories(backendCats);
-      }
+      if (cancelled || !Array.isArray(backendCats)) return;
+      setCustomCategories(backendCats);
+      saveStoredCustomCategories(backendCats, accountKey);
     });
-  }, []);
+    return () => { cancelled = true; };
+  }, [accountKey]);
 
   const handleCreateCustomCategory = async (newCat: CustomCategoryConfig) => {
     const updated = [...customCategories, newCat];
     setCustomCategories(updated);
-    saveStoredCustomCategories(updated);
+    if (accountKey) saveStoredCustomCategories(updated, accountKey);
     if (newCat.dimension === 'intent') {
       setSelectedIntentFilter(newCat.slug);
     } else if (newCat.dimension === 'type') {
@@ -603,7 +612,7 @@ export const ClipsPage: React.FC<ClipsPageProps> = ({
     const target = customCategories.find(c => c.id === catId);
     const updated = customCategories.filter(c => c.id !== catId);
     setCustomCategories(updated);
-    saveStoredCustomCategories(updated);
+    if (accountKey) saveStoredCustomCategories(updated, accountKey);
     if (target) {
       if (selectedIntentFilter === target.slug) setSelectedIntentFilter('all');
       if (selectedTypeFilter === target.slug) setSelectedTypeFilter('all');
@@ -896,12 +905,7 @@ export const ClipsPage: React.FC<ClipsPageProps> = ({
     setCurrentPage(1);
   }, [groupBy, selectedGroupFilter, selectedIntentFilter, selectedTypeFilter, selectedSourceFilter, selectedDeadlineFilter, selectedCategory, storageFilter, selectedPageFilter, destinationFilter, localSearch, sortBy]);
 
-  const totalCount = useMemo(() => {
-    if (localSearch.trim() || destinationFilter !== 'all' || selectedCategory !== 'all' || selectedGroupFilter !== 'all' || selectedIntentFilter !== 'all' || selectedTypeFilter !== 'all' || selectedSourceFilter !== 'all' || selectedDeadlineFilter !== 'all') {
-      return filteredClips.length;
-    }
-    return Math.max(148, filteredClips.length);
-  }, [filteredClips.length, groupBy, selectedGroupFilter, selectedIntentFilter, selectedTypeFilter, selectedSourceFilter, selectedDeadlineFilter, destinationFilter, selectedCategory, localSearch]);
+  const totalCount = filteredClips.length;
 
   const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
 
@@ -1038,29 +1042,29 @@ export const ClipsPage: React.FC<ClipsPageProps> = ({
     );
   };
 
-  const deleteClip = (id: string) => {
-    setClips(prev => prev.filter(c => c.id !== id));
+  const deleteClip = async (id: string) => {
+    const clip = clips.find(item => item.id === id);
+    if (!clip) return;
+
+    if (clip.storageMode !== 'local') {
+      try {
+        await deleteClipBackend(id);
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : 'Could not delete this clip.');
+        return;
+      }
+    }
+
+    setClips(prev => prev.filter(item => item.id !== id));
   };
 
-  const handleToggleStorage = (id: string) => {
-    setClips(prev =>
-      prev.map(c => {
-        if (c.id === id) {
-          const nextMode: StorageMode = c.storageMode === 'local' ? 'cloud' : 'local';
-          return { ...c, storageMode: nextMode };
-        }
-        return c;
-      })
-    );
-  };
 
-  const handleExportClick = (clip: ClipItem, destType: string) => {
-    onSendToDestination(clip, destType);
+  const handleExportClick = async (clip: ClipItem, destType: string) => {
+    const accepted = await onSendToDestination(clip, destType);
+    if (accepted === false) return;
     const key = `${clip.id}_${destType}`;
-    setSyncedState(prev => ({ ...prev, [key]: true }));
-    setTimeout(() => {
-      setSyncedState(prev => ({ ...prev, [key]: false }));
-    }, 2000);
+    setQueuedState(prev => ({ ...prev, [key]: true }));
+    setTimeout(() => setQueuedState(prev => ({ ...prev, [key]: false })), 4000);
   };
 
   const renderClipCard = (clip: ClipItem) => {
@@ -1073,7 +1077,7 @@ export const ClipsPage: React.FC<ClipsPageProps> = ({
           onOpenDetail={setDetailModalClip}
           onDelete={deleteClip}
           onSync={(c) => handleExportClick(c, 'notion')}
-          isSynced={Boolean(syncedState[`${clip.id}_notion`])}
+          isQueued={Boolean(queuedState[`${clip.id}_notion`])}
           customCategories={customCategories}
           customPages={customPages}
         />
@@ -1191,21 +1195,21 @@ export const ClipsPage: React.FC<ClipsPageProps> = ({
             </span>
           ) : null}
 
-          {/* Quick 1-Tap Sync Button */}
+          {/* Quick 1-Tap Export Button */}
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); handleExportClick(clip, 'notion'); }}
             className={`px-2 py-1 rounded-lg text-[10px] border transition-all flex items-center gap-1 cursor-pointer ${
-              syncedState[`${clip.id}_notion`]
-                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30 font-bold'
+              queuedState[`${clip.id}_notion`] || clip.exportStatus === 'pending' || clip.exportStatus === 'processing'
+                ? 'bg-amber-500/10 text-amber-300 border-amber-500/30 font-semibold'
                 : isDark
                   ? 'bg-[#181818] border-[#2A2A2A] text-[#888888] hover:text-white hover:border-[#3FE769]/50'
                   : 'bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
             }`}
-            title="1-Tap Sync to Notion"
+            title="Queue export to Notion"
           >
-            {syncedState[`${clip.id}_notion`] ? <Check className="w-2.5 h-2.5" /> : <Send className="w-2.5 h-2.5" />}
-            <span>{syncedState[`${clip.id}_notion`] ? 'Synced!' : 'Sync'}</span>
+            <Send className="w-2.5 h-2.5" />
+            <span>{queuedState[`${clip.id}_notion`] || clip.exportStatus === 'pending' || clip.exportStatus === 'processing' ? 'Queued' : 'Export'}</span>
           </button>
 
           <span className="text-[11px] text-[#777777] hidden sm:inline">
@@ -1276,12 +1280,11 @@ export const ClipsPage: React.FC<ClipsPageProps> = ({
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-auto">
-          {/* Vault Synced Pill */}
           <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium ${
             isDark ? 'bg-[#0A0A0A] border-[#262626] text-[#EDEDED]' : 'bg-white border-slate-200 text-slate-700 shadow-sm'
           }`}>
-            <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse"></span>
-            <span>Vault Synced</span>
+            <Cloud className="w-3.5 h-3.5 text-blue-400" />
+            <span>Yazem Vault</span>
           </div>
 
           {/* New Clip CTA Button */}
@@ -2123,7 +2126,7 @@ export const ClipsPage: React.FC<ClipsPageProps> = ({
             onNavigate={(c) => setDetailModalClip(c)}
             destinations={destinations}
             onSendToDestination={onSendToDestination}
-            onToggleStorage={handleToggleStorage}
+
             onToggleFavorite={toggleFavorite}
             onDeleteClip={deleteClip}
             isDark={isDark}
@@ -2154,8 +2157,8 @@ const ClipDetailDrawer: React.FC<{
   clip: ClipItem;
   onClose: () => void;
   destinations: DestinationConfig[];
-  onSendToDestination: (clip: ClipItem, destType: string) => void;
-  onToggleStorage: (id: string) => void;
+  onSendToDestination: (clip: ClipItem, destType: string) => boolean | void | Promise<boolean | void>;
+
   onToggleFavorite: (id: string) => void;
   onDeleteClip: (id: string) => void;
   isDark?: boolean;
@@ -2167,7 +2170,7 @@ const ClipDetailDrawer: React.FC<{
   onClose, 
   destinations, 
   onSendToDestination, 
-  onToggleStorage, 
+
   onToggleFavorite, 
   onDeleteClip, 
   isDark = true,
@@ -2175,7 +2178,7 @@ const ClipDetailDrawer: React.FC<{
   onUpdateClip,
   onOpenAddCustomCategory,
 }) => {
-  const [exportedDest, setExportedDest] = useState<string | null>(null);
+  const [queuedDest, setQueuedDest] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   // Esc key listener
@@ -2189,10 +2192,11 @@ const ClipDetailDrawer: React.FC<{
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const handleExport = (destType: string) => {
-    onSendToDestination(clip, destType);
-    setExportedDest(destType);
-    setTimeout(() => setExportedDest(null), 2500);
+  const handleExport = async (destType: string) => {
+    const accepted = await onSendToDestination(clip, destType);
+    if (accepted === false) return;
+    setQueuedDest(destType);
+    setTimeout(() => setQueuedDest(null), 4000);
   };
 
   const handleCopyUrl = () => {
@@ -2386,59 +2390,33 @@ const ClipDetailDrawer: React.FC<{
           {/* Interactive In-App Media & Live Embed Preview (Option A) */}
           <ClipMediaPreview clip={clip} isDark={isDark} />
 
-          {/* Storage Mode Toggle Component */}
           <div className={`p-4 rounded-xl border space-y-3 ${
             isDark ? 'bg-[#121212] border-[#242424]' : 'bg-slate-50 border-slate-200'
           }`}>
             <div className="flex items-center justify-between">
               <span className={`text-[11px] font-mono uppercase tracking-wider font-semibold ${isDark ? 'text-[#888888]' : 'text-slate-500'}`}>
-                Storage Location & Privacy
+                Storage Location
               </span>
               <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
                 isLocal ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
               }`}>
-                {isLocal ? 'Local Privacy Vault' : 'Cloud Synchronized'}
+                {isLocal ? 'This browser' : 'Yazem account'}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => onToggleStorage(clip.id)}
-                className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                  !isLocal
-                    ? isDark ? 'border-blue-500 bg-blue-500/15 text-blue-300' : 'border-blue-500 bg-blue-50 text-blue-900'
-                    : isDark ? 'border-[#222222] bg-[#161616] text-[#777777] hover:border-[#333333]' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold">
-                    <Cloud className="w-3.5 h-3.5 text-blue-400" />
-                    <span>Cloud Server</span>
-                  </span>
-                  {!isLocal && <CheckCircle className="w-3.5 h-3.5 text-blue-400" />}
-                </div>
-                <span className="text-[10px] opacity-75">Multi-device sync enabled</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onToggleStorage(clip.id)}
-                className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                  isLocal
-                    ? isDark ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300' : 'border-emerald-500 bg-emerald-50 text-emerald-900'
-                    : isDark ? 'border-[#222222] bg-[#161616] text-[#777777] hover:border-[#333333]' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold">
-                    <HardDrive className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Local Device</span>
-                  </span>
-                  {isLocal && <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />}
-                </div>
-                <span className="text-[10px] opacity-75">Zero telemetry & private</span>
-              </button>
+              <div className={`p-3 rounded-xl border flex flex-col gap-1 ${isDark ? 'border-[#222222] bg-[#161616]' : 'border-slate-200 bg-white'}`}>
+                <span className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Cloud className="w-3.5 h-3.5 text-blue-400" /> Yazem account
+                </span>
+                <span className="text-[10px] opacity-75">Saved to the signed-in account on Yazem servers.</span>
+              </div>
+              <div className={`p-3 rounded-xl border flex flex-col gap-1 ${isDark ? 'border-[#222222] bg-[#161616]' : 'border-slate-200 bg-white'}`}>
+                <span className="flex items-center gap-1.5 text-xs font-semibold">
+                  <HardDrive className="w-3.5 h-3.5 text-emerald-400" /> This browser
+                </span>
+                <span className="text-[10px] opacity-75">Stored in this browser only; not uploaded.</span>
+              </div>
             </div>
           </div>
 
@@ -2599,7 +2577,8 @@ const ClipDetailDrawer: React.FC<{
             </h4>
             <div className="grid grid-cols-2 gap-2">
               {destinations.filter(d => d.connected).map(dest => {
-                const isSynced = exportedDest === dest.type || (clip.syncedTo && clip.syncedTo.includes(dest.type));
+                const isSynced = Boolean(clip.syncedTo?.includes(dest.type));
+                const isQueued = queuedDest === dest.type || clip.exportStatus === 'pending' || clip.exportStatus === 'processing';
                 return (
                   <button
                     key={dest.id}
@@ -2608,13 +2587,15 @@ const ClipDetailDrawer: React.FC<{
                     className={`p-3 rounded-xl border text-xs font-mono transition-all flex items-center justify-between gap-2 cursor-pointer ${
                       isSynced
                         ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-semibold'
-                        : isDark
+                        : isQueued
+                          ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                          : isDark
                           ? 'bg-[#141414] border-[#262626] text-[#CCCCCC] hover:border-[#3FE769]/50 hover:text-white'
                           : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
                     }`}
                   >
                     <span className="truncate">{dest.name}</span>
-                    {isSynced ? <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <Send className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+                    <span className="shrink-0">{isSynced ? 'Synced' : isQueued ? 'Queued' : <Send className="w-3.5 h-3.5 text-slate-400" />}</span>
                   </button>
                 );
               })}

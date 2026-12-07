@@ -220,7 +220,7 @@ export const ClipMediaPreview: React.FC<ClipMediaPreviewProps> = ({ clip, isDark
           </div>
 
           <div className="mt-2 flex items-center justify-between w-full max-w-[340px] px-2 text-[11px] text-[#777777]">
-            <span>Playing inside Save App</span>
+            <span>Playing inside Yazem</span>
             <a 
               href={url} 
               target="_blank" 

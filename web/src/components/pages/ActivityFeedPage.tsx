@@ -66,7 +66,7 @@ export interface ActivityFeedPageProps {
   isRefreshing?: boolean;
   theme?: 'terminal' | 'dark' | 'light';
   searchQuery?: string;
-  onSendToDestination?: (clip: ClipItem, destType: string) => void;
+  onSendToDestination?: (clip: ClipItem, destType: string) => boolean | void | Promise<boolean | void>;
 }
 
 export type TimeframeType = 'today' | 'week' | 'all';

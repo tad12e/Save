@@ -27,7 +27,7 @@ import { CustomPageConfig, ClipType } from '../../types';
 interface CreatePageModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreatePage: (page: CustomPageConfig) => void;
+  onCreatePage: (page: CustomPageConfig) => boolean | void | Promise<boolean | void>;
   parentPage?: CustomPageConfig | null;
   customPages?: CustomPageConfig[];
 }
@@ -77,6 +77,8 @@ export const CreatePageModal: React.FC<CreatePageModalProps> = ({
   const [selectedColor, setSelectedColor] = useState('#3FE769');
   const [description, setDescription] = useState('');
   const [aiGoalPrompt, setAiGoalPrompt] = useState(PRESET_GOALS[0]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Sync selectedParentId and smart defaults whenever modal opens or parentPage changes
   React.useEffect(() => {
@@ -101,9 +103,11 @@ export const CreatePageModal: React.FC<CreatePageModalProps> = ({
     parentPage && (parentPage.slug === 'books' || parentPage.name.toLowerCase().includes('book'))
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || isSaving) return;
+    setErrorMessage(null);
+    setIsSaving(true);
 
     const chosenColor = ACCENT_COLORS.find(c => c.hex === selectedColor) || ACCENT_COLORS[0];
     const newPage: CustomPageConfig = {
@@ -121,11 +125,21 @@ export const CreatePageModal: React.FC<CreatePageModalProps> = ({
       parentId: selectedParentId || null,
     };
 
-    onCreatePage(newPage);
-    setName('');
-    setDescription('');
-    setSelectedParentId('');
-    onClose();
+    try {
+      const saved = await onCreatePage(newPage);
+      if (saved === false) {
+        setErrorMessage('The page was not saved. Check your connection and try again.');
+        return;
+      }
+      setName('');
+      setDescription('');
+      setSelectedParentId('');
+      onClose();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'The page could not be saved.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -167,7 +181,11 @@ export const CreatePageModal: React.FC<CreatePageModalProps> = ({
 
         {/* Form Body with custom-scrollbar */}
         <form onSubmit={handleSubmit} className="p-6 space-y-5 text-xs font-sans overflow-y-auto custom-scrollbar flex-1">
-          
+          {errorMessage && (
+            <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-rose-300">
+              {errorMessage}
+            </p>
+          )}
           {/* Page Name */}
           <div className="space-y-1.5">
             <label className="block text-[11px] font-medium uppercase tracking-wider text-[#A1A1A1]">
@@ -319,16 +337,18 @@ export const CreatePageModal: React.FC<CreatePageModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-[#262626] text-[#878787] hover:text-white hover:bg-[#1A1A1A] text-xs font-sans transition-colors cursor-pointer"
+              disabled={isSaving}
+              className="px-4 py-2.5 rounded-xl border border-[#262626] text-[#878787] hover:text-white hover:bg-[#1A1A1A] text-xs font-sans transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#3FE769] hover:bg-[#34c759] text-black font-sans font-semibold text-xs tracking-wide uppercase flex items-center gap-2 shadow-[0_0_15px_rgba(63,231,105,0.2)] transition-all cursor-pointer"
+              disabled={isSaving}
+              className="px-5 py-2.5 rounded-xl bg-[#3FE769] hover:bg-[#34c759] text-black font-sans font-semibold text-xs tracking-wide uppercase flex items-center gap-2 shadow-[0_0_15px_rgba(63,231,105,0.2)] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>Create Page</span>
+              <span>{isSaving ? 'Saving…' : 'Create Page'}</span>
             </button>
           </div>
 

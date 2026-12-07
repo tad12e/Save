@@ -15,7 +15,7 @@ export default function DualCoreIntelligence() {
             Two systems, one unified intelligence layer.
           </h2>
           <p className="font-inter text-sm md:text-base text-on-surface-variant mt-4 leading-relaxed">
-            Save splits intent processing between a client-side heuristic circuit for sub-millisecond sorting and an asynchronous LLM pipeline for deep unstructured parsing.
+            Yazem groups saved items by useful actions and can surface details such as deadlines when those details are available.
           </p>
         </div>
 
@@ -31,7 +31,7 @@ export default function DualCoreIntelligence() {
                 Dual-Tier Intent Detection
               </h3>
               <p className="font-inter text-sm text-on-surface-variant mb-6 leading-relaxed">
-                Instant rule-based matching runs synchronously on page load, followed by background Gemini contextual parsing into 7 core action intents.
+                Use action labels such as apply, learn, buy, attend, and track to organize saved links by what you plan to do next.
               </p>
 
               {/* Intent Pills Display */}
@@ -56,8 +56,8 @@ export default function DualCoreIntelligence() {
             </div>
 
             <div className="pt-4 border-t border-surface-container-high flex items-center justify-between text-xs text-on-surface-variant font-code">
-              <span>0ms Heuristic Rule Pass</span>
-              <span className="text-primary font-medium">Auto-Route Validated</span>
+              <span>Action labels</span>
+              <span className="text-primary font-medium">Routing depends on account setup</span>
             </div>
           </div>
 
@@ -71,7 +71,7 @@ export default function DualCoreIntelligence() {
                 Temporal Intelligence & Deadlines
               </h3>
               <p className="font-inter text-sm text-on-surface-variant mb-6 leading-relaxed">
-                Never miss an expiration date, grant cycle, concert presale, or job window. Dates are auto-bound to iCal, Google Calendar, and push alerts.
+                Keep deadlines with saved items. Calendar and notification features depend on available integrations and account configuration.
               </p>
 
               {/* Temporal Visualizer */}
@@ -81,20 +81,20 @@ export default function DualCoreIntelligence() {
                     <span className="w-2 h-2 rounded-full bg-error" />
                     <span>Critical Alert (&lt;48h window)</span>
                   </span>
-                  <span className="text-outline">Trigger: Push & SMS</span>
+                  <span className="text-outline">Example only</span>
                 </div>
                 <div className="w-full bg-surface-container-high h-2 rounded-full overflow-hidden">
                   <div className="bg-error h-full rounded-full w-3/4" />
                 </div>
                 <p className="text-[11px] text-on-surface-variant font-code">
-                  RFC 3339 parsed: 2026-04-12T18:00:00Z → Synced with Calendar Bridge
+                  Example date shown for illustration; not synced to a calendar.
                 </p>
               </div>
             </div>
 
             <div className="pt-4 border-t border-surface-container-high flex items-center justify-between text-xs text-on-surface-variant font-code">
-              <span>Autonomous Cron Evaluator</span>
-              <span className="text-primary font-medium">99.98% Accuracy</span>
+              <span>Deadline display</span>
+              <span className="text-primary font-medium">Calendar connection required</span>
             </div>
           </div>
         </div>
@@ -104,69 +104,46 @@ export default function DualCoreIntelligence() {
           <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-6 border-b border-zinc-200/70">
             <div>
               <h4 className="font-geist text-lg sm:text-xl font-semibold text-on-surface">
-                Real-Time Action Synthesis Engine
+                Example Processing Flow
               </h4>
               <p className="text-xs text-on-surface-variant font-code mt-0.5">
-                Autonomous Pipeline v2.4 — Live Dispatch Cluster
+                Illustrative preview — not live telemetry
               </p>
             </div>
             <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-code text-emerald-700 shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Zero Human Intervention</span>
+              <span>Example only</span>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-6">
             <div className="bg-white/80 backdrop-blur-md p-4 rounded-xl border border-zinc-200/80 shadow-xs">
               <span className="text-xs text-on-surface-variant font-code block mb-1">
-                Incoming Stream
+                Incoming item
               </span>
-              <div className="font-geist text-2xl font-bold text-on-surface">1,420 clips/sec</div>
-              <span className="text-[11px] text-emerald-600 font-code font-medium">✓ Buffer healthy</span>
+              <div className="font-geist text-2xl font-bold text-on-surface">Saved link</div>
+              <span className="text-[11px] text-slate-500 font-code font-medium">Example</span>
             </div>
             <div className="bg-white/80 backdrop-blur-md p-4 rounded-xl border border-zinc-200/80 shadow-xs">
               <span className="text-xs text-on-surface-variant font-code block mb-1">
-                Intent Resolution
+                Organization
               </span>
-              <div className="font-geist text-2xl font-bold text-on-surface">14.8ms</div>
-              <span className="text-[11px] text-indigo-600 font-code font-medium">⚡ Deterministic & LLM pass</span>
+              <div className="font-geist text-2xl font-bold text-on-surface">Action label</div>
+              <span className="text-[11px] text-slate-500 font-code font-medium">Example</span>
             </div>
             <div className="bg-white/80 backdrop-blur-md p-4 rounded-xl border border-zinc-200/80 shadow-xs">
               <span className="text-xs text-on-surface-variant font-code block mb-1">
-                Database Sync Target
+                Optional destination
               </span>
-              <div className="font-geist text-2xl font-bold text-on-surface">100% Lossless</div>
-              <span className="text-[11px] text-emerald-600 font-code font-medium">⟳ Notion / Sheets / Airtable</span>
+              <div className="font-geist text-2xl font-bold text-on-surface">Connected service</div>
+              <span className="text-[11px] text-slate-500 font-code font-medium">Setup required</span>
             </div>
           </div>
         </div>
 
-        {/* Telemetry Card (Wide 3-Column Stats) */}
-        <div className="p-8 rounded-[24px] bg-white border border-surface-container-high shadow-xs">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 divide-y md:divide-y-0 md:divide-x divide-surface-container-high">
-            <div className="space-y-1">
-              <span className="font-geist text-xs uppercase tracking-wider text-outline font-semibold">
-                Network Propagation
-              </span>
-              <div className="font-geist text-4xl font-bold text-on-surface">88ms</div>
-              <p className="font-code text-xs text-on-surface-variant">P95 Global Sync Latency</p>
-            </div>
-            <div className="space-y-1 md:pl-8 pt-6 md:pt-0">
-              <span className="font-geist text-xs uppercase tracking-wider text-outline font-semibold">
-                Intent Certainty
-              </span>
-              <div className="font-geist text-4xl font-bold text-on-surface">99.8%</div>
-              <p className="font-code text-xs text-on-surface-variant">Classification Confidence</p>
-            </div>
-            <div className="space-y-1 md:pl-8 pt-6 md:pt-0">
-              <span className="font-geist text-xs uppercase tracking-wider text-outline font-semibold">
-                Cognitive Throughput
-              </span>
-              <div className="font-geist text-4xl font-bold text-on-surface">14.2</div>
-              <p className="font-code text-xs text-on-surface-variant">Clips/wk Reading Velocity</p>
-            </div>
-          </div>
-        </div>
+        <p className="text-center text-xs text-on-surface-variant font-code">
+          Examples on this page are illustrative, not live service metrics or delivery guarantees.
+        </p>
       </div>
     </section>
   );

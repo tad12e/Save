@@ -112,7 +112,13 @@ export function convertBackendClipToItem(b: any): ClipItem {
     tags: Array.isArray(b.tags) ? b.tags : [],
     createdAt: b.created_at || new Date().toISOString(),
     sourceApp: (b.source_platform && b.source_platform !== 'web') ? b.source_platform : 'Web App',
-    syncedTo: b.destination_provider ? [b.destination_provider] : [],
+    syncedTo: b.export_status === 'done' && b.destination_provider && b.destination_provider !== 'custom_db'
+      ? [b.destination_provider]
+      : [],
+    exportStatus: ['pending', 'processing', 'done', 'failed', 'skipped'].includes(b.export_status)
+      ? b.export_status
+      : undefined,
+    exportError: b.export_error || undefined,
     storageMode: 'cloud',
     pageId: b.custom_page_id || undefined,
     faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(b.url || '')}&sz=32`,
@@ -136,6 +142,32 @@ export function convertBackendClipToItem(b: any): ClipItem {
     ),
     ...(b.intent ? { intent: b.intent } : {}),
   } as ClipItem;
+}
+
+export async function deleteClipBackend(clipId: string): Promise<void> {
+  const response = await fetch(`${BASE_URL}/api/clips/${encodeURIComponent(clipId)}/`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData.error || errData.detail || `Delete failed (${response.status})`);
+  }
+}
+
+export async function queueClipExportBackend(clipId: string, destinationId: string) {
+  const response = await fetch(`${BASE_URL}/api/clips/${encodeURIComponent(clipId)}/export/`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ destination_id: destinationId }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || data.detail || `Export could not be queued (${response.status})`);
+  }
+  return data;
 }
 
 export async function fetchClipsBackend(params?: { intent?: string; pageId?: string; source?: string; type?: string; groupBy?: string }): Promise<ClipItem[] | null> {
@@ -473,6 +505,20 @@ export async function signinBackend(data: { email: string; password: string }) {
   return await parseJsonResponse(response, 'Invalid credentials');
 }
 
+export async function fetchCurrentUserBackend() {
+  try {
+    const response = await fetch(`${BASE_URL}/api/auth/me/`, {
+      credentials: 'include',
+      headers: getAuthHeaders(),
+    });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.warn('Could not validate the current session:', error);
+    return null;
+  }
+}
+
 export async function verifyOTPBackend(data: { email: string; otp: string }) {
   const response = await fetch(`${BASE_URL}/api/auth/verify-otp/`, {
     method: 'POST',
@@ -493,12 +539,12 @@ export async function resendOTPBackend(email: string) {
   return await parseJsonResponse(response, 'Resend OTP failed');
 }
 
-export async function googleAuthBackend(idToken: string) {
+export async function googleAuthBackend(accessToken: string) {
   const response = await fetch(`${BASE_URL}/api/auth/social/google/`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id_token: idToken }),
+    body: JSON.stringify({ google_access_token: accessToken }),
   });
   return await parseJsonResponse(response, 'Google Auth failed');
 }

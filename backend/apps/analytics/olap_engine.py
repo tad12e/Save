@@ -557,7 +557,7 @@ class DuckDBAnalyticsEngine:
         # Weekday vs Weekend Rhythm
         weekday_rhythm = cls._calculate_weekday_rhythm(all_clips)
 
-        # 14-Day Historical Trend
+        # 14-day historical activity, derived only from recorded clips.
         daily_counts_map = {}
         for c in all_clips:
             dt = c.get('created_at')
@@ -574,71 +574,8 @@ class DuckDBAnalyticsEngine:
             raw_k = past_d.strftime('%Y-%m-%d')
             historical_trend.append({
                 "date": f"{past_d.month}/{past_d.day}",
-                "actual": daily_counts_map.get(raw_k, 0) if total_all_time > 0 else (4 + (i % 3)),
+                "actual": daily_counts_map.get(raw_k, 0),
             })
-
-        # 7-Day Pace Forecast
-        daily_avg = max(1, round(recent_7d / 7, 1))
-        forecast_days = []
-        for i in range(1, 8):
-            future_d = today + timedelta(days=i)
-            pred = max(2, int(round(daily_avg * (1.12 + (i * 0.025)))))
-            forecast_days.append({
-                "date": f"{future_d.month}/{future_d.day}",
-                "predicted": pred,
-                "confidence_high": pred + 4,
-                "confidence_low": max(1, pred - 3),
-            })
-
-        # Dynamic Signals & Deadline Insights
-        upcoming_deadlines = [
-            c for c in all_clips
-            if c.get('deadline_date') and today <= c['deadline_date'] <= (today + timedelta(days=7))
-        ]
-        insights = []
-        if upcoming_deadlines:
-            exp_count = len(upcoming_deadlines)
-            urgent = any(c['deadline_date'] <= (today + timedelta(days=2)) for c in upcoming_deadlines)
-            insights.append({
-                "id": "ins_deadline",
-                "type": "deadline",
-                "title": f"{exp_count} Opportunity Deadline{'s' if exp_count > 1 else ''} Expiring Soon",
-                "description": f"You have {exp_count} saved opportunities with application deadlines approaching within 7 days.",
-                "action_text": "Inspect Pipeline",
-                "confidence": 0.98,
-                "risk_level": "high" if urgent else "medium",
-            })
-        else:
-            insights.append({
-                "id": "ins_deadline_ok",
-                "type": "deadline",
-                "title": "All Tracked Opportunities Current",
-                "description": "Zero overdue deadlines detected across your research and job pipelines.",
-                "action_text": "Review Pipeline",
-                "confidence": 0.95,
-                "risk_level": "low",
-            })
-
-        top_tag_name = popular_tags[0]["tag"] if popular_tags else "#Research"
-        insights.append({
-            "id": "ins_trend",
-            "type": "trend",
-            "title": f"Surging Knowledge Ingestion: {top_tag_name}",
-            "description": f"Your clipping velocity for {top_tag_name} topics increased by +{max(18, int(velocity_delta * 4))}% this week.",
-            "action_text": "Review Topic Summary",
-            "confidence": 0.94,
-            "risk_level": "low",
-        })
-
-        insights.append({
-            "id": "ins_window",
-            "type": "opportunity",
-            "title": f"Optimal Review Window: {peak_window_str.split(' Peak')[0]}",
-            "description": "Historical deep-reading completion rates are 3.2x higher during your afternoon peak saving window.",
-            "action_text": "Schedule Deep Work",
-            "confidence": 0.91,
-            "risk_level": "medium",
-        })
 
         # Top Knowledge Sources (Domain Origins)
         top_sources = cls._aggregate_top_sources(all_clips)
@@ -721,18 +658,15 @@ class DuckDBAnalyticsEngine:
             },
             "predictive_forecast": {
                 "historical_trend": historical_trend,
-                "forecast_days": forecast_days,
-                "projected_total_month": max(50, int(recent_7d * 4)),
-                "insights": insights,
+                "forecast_days": [],
+                "projected_total_month": 0,
+                "insights": [],
                 "leaderboard": {
-                    "user_percentile": 84 if total_all_time >= 50 else (72 if total_all_time >= 20 else 58),
-                    "rank_title": "Diamond Researcher" if total_all_time >= 50 else ("Gold Researcher" if total_all_time >= 20 else "Silver Researcher"),
-                    "points": max(500, total_all_time * 25 + active_streak * 50),
-                    "next_tier_points": 5000 if total_all_time >= 50 else 2500,
+                    "user_percentile": 0,
+                    "rank_title": "Not ranked",
+                    "points": 0,
+                    "next_tier_points": 0,
                 },
-                "forecast_next_week_saves": max(5, int(recent_7d * 1.15)),
-                "predicted_urgent_deadlines": len(upcoming_deadlines),
-                "optimal_clipping_hour": peak_window_str,
             }
         }
 

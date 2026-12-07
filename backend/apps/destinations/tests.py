@@ -2,6 +2,7 @@ from django.test import TestCase
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 from rest_framework import status
+from unittest.mock import patch
 
 from apps.destinations.models import Destination
 from apps.destinations.adapters.spotify import SpotifyAdapter
@@ -63,29 +64,17 @@ class SpotifyAdapterTestCase(TestCase):
         self.assertIsNone(track_uri)
         self.assertIn('Rick Astley', query)
 
-    def test_get_user_playlists_mock(self):
-        playlists = self.adapter.get_user_playlists(self.spotify_dest)
-        self.assertIsInstance(playlists, list)
-        self.assertGreater(len(playlists), 0)
-        self.assertIn('name', playlists[0])
+    def test_spotify_operations_without_token_do_not_return_demo_data(self):
+        with patch.object(self.adapter, '_get_valid_token', return_value=None):
+            self.assertEqual(self.adapter.get_user_playlists(self.spotify_dest), [])
+            self.assertIsNone(self.adapter.create_playlist(self.spotify_dest, 'Late Night Synthwave'))
+            self.assertEqual(self.adapter.search_tracks(self.spotify_dest, 'Blinding Lights', limit=3), [])
+            self.assertFalse(self.adapter.add_track_to_playlist(
+                self.spotify_dest, 'playlist-id', 'spotify:track:track-id'
+            ))
+            self.assertFalse(self.adapter.save_track_to_library(self.spotify_dest, 'track-id'))
 
-    def test_create_playlist_mock(self):
-        created = self.adapter.create_playlist(
-            self.spotify_dest,
-            name='Late Night Synthwave',
-            description='Test Playlist',
-        )
-        self.assertIsNotNone(created)
-        self.assertEqual(created['name'], 'Late Night Synthwave')
-        self.assertTrue(created['uri'].startswith('spotify:playlist:'))
-
-    def test_search_tracks_mock(self):
-        tracks = self.adapter.search_tracks(self.spotify_dest, 'Blinding Lights The Weeknd', limit=3)
-        self.assertIsInstance(tracks, list)
-        self.assertGreater(len(tracks), 0)
-        self.assertIn('uri', tracks[0])
-
-    def test_export_clip_spotify(self):
+    def test_export_clip_without_spotify_token_fails(self):
         clip = Clip.objects.create(
             user=self.user,
             url='https://open.spotify.com/track/0VjIjW4GlUZAMYd2vXMi3b',
@@ -93,9 +82,10 @@ class SpotifyAdapterTestCase(TestCase):
             title='Blinding Lights',
             content_type='music',
         )
-        result = export_clip_to_destination(clip, self.spotify_dest)
-        self.assertTrue(result.success)
-        self.assertIn('open.spotify.com/track/0VjIjW4GlUZAMYd2vXMi3b', result.external_url)
+        with patch.object(SpotifyAdapter, '_get_valid_token', return_value=None):
+            result = export_clip_to_destination(clip, self.spotify_dest)
+        self.assertFalse(result.success)
+        self.assertIn('did not confirm', result.error)
 
 
 class SpotifyApiViewsTestCase(TestCase):
@@ -126,34 +116,64 @@ class SpotifyApiViewsTestCase(TestCase):
         self.assertEqual(response.data.get('provider'), 'spotify')
         self.assertEqual(response.data.get('status'), 'authorized')
 
-    def test_spotify_playlists_endpoint(self):
+    def test_spotify_playlists_endpoint_without_token_returns_no_playlists(self):
+        with patch.object(SpotifyAdapter, '_get_valid_token', return_value=None):
+            response = self.client.get('/api/destinations/spotify/playlists/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['playlists'], [])
+
+    def test_spotify_create_playlist_endpoint_without_token_fails(self):
+        with patch.object(SpotifyAdapter, '_get_valid_token', return_value=None):
+            response = self.client.post('/api/destinations/spotify/playlists/', {
+                'name': 'Deep Focus Beats',
+                'description': 'Lofi & Chill',
+                'is_public': False,
+            }, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('error', response.data)
+
+    def test_spotify_search_endpoint_without_token_returns_no_tracks(self):
+        with patch.object(SpotifyAdapter, '_get_valid_token', return_value=None):
+            response = self.client.get('/api/destinations/spotify/search/?q=Starboy')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['tracks'], [])
+
+    def test_spotify_add_track_endpoint_without_token_fails(self):
+        with patch.object(SpotifyAdapter, '_get_valid_token', return_value=None):
+            response = self.client.post('/api/destinations/spotify/add-track/', {
+                'playlist_id': 'clipper_tracks_default',
+                'track_uri': 'spotify:track:4cOdK2wGLETKBW3PvgPWqT',
+                'track_id': '4cOdK2wGLETKBW3PvgPWqT',
+            }, format='json')
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertIn('error', response.data)
+
+    def test_spotify_endpoints_reject_anonymous_requests(self):
+        self.client.force_authenticate(user=None)
+
+        responses = [
+            self.client.get('/api/destinations/spotify/playlists/'),
+            self.client.post('/api/destinations/spotify/playlists/', {'name': 'Private'}, format='json'),
+            self.client.get('/api/destinations/spotify/search/?q=track'),
+            self.client.post('/api/destinations/spotify/add-track/', {'track_uri': 'spotify:track:abc'}, format='json'),
+            self.client.post('/api/destinations/set-music-provider/', {'provider': 'spotify'}, format='json'),
+        ]
+
+        for response in responses:
+            self.assertIn(response.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
+
+    def test_spotify_playlists_do_not_fall_back_to_another_users_connection(self):
+        other_user = User.objects.create_user(
+            email='other_spotify_user@save.app',
+            name='Other Spotify User',
+            password='securepassword123',
+        )
+        self.client.force_authenticate(user=other_user)
+
         response = self.client.get('/api/destinations/spotify/playlists/')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn('playlists', response.data)
-        self.assertGreater(len(response.data['playlists']), 0)
 
-    def test_spotify_create_playlist_endpoint(self):
-        response = self.client.post('/api/destinations/spotify/playlists/', {
-            'name': 'Deep Focus Beats',
-            'description': 'Lofi & Chill',
-            'is_public': False,
-        }, format='json')
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data['name'], 'Deep Focus Beats')
-
-    def test_spotify_search_endpoint(self):
-        response = self.client.get('/api/destinations/spotify/search/?q=Starboy')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn('tracks', response.data)
-
-    def test_spotify_add_track_endpoint(self):
-        response = self.client.post('/api/destinations/spotify/add-track/', {
-            'playlist_id': 'clipper_tracks_default',
-            'track_uri': 'spotify:track:4cOdK2wGLETKBW3PvgPWqT',
-            'track_id': '4cOdK2wGLETKBW3PvgPWqT',
-        }, format='json')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['status'], 'added_to_playlist')
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(Destination.objects.filter(user=self.user, provider='spotify').count(), 1)
 
     def test_set_music_provider_endpoint(self):
         response = self.client.post('/api/destinations/set-music-provider/', {

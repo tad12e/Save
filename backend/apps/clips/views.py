@@ -524,6 +524,73 @@ class ClipDetailView(APIView):
         return Response({'message': 'Clip deleted successfully.'}, status=status.HTTP_200_OK)
 
 
+class ClipExportView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, clip_id):
+        import uuid as uuid_pkg
+
+        try:
+            clip_uuid = uuid_pkg.UUID(str(clip_id).strip())
+            destination_uuid = uuid_pkg.UUID(str(request.data.get('destination_id', '')).strip())
+        except (ValueError, TypeError, AttributeError):
+            return Response({'error': 'A valid clip ID and destination_id are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        clip = Clip.objects.filter(pk=clip_uuid, user=request.user).first()
+        if not clip:
+            return Response({'error': 'Clip not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        destination = Destination.objects.filter(
+            pk=destination_uuid,
+            user=request.user,
+            is_active=True,
+        ).first()
+        if not destination:
+            return Response({'error': 'Active destination not found for this account.'}, status=status.HTTP_404_NOT_FOUND)
+        if destination.provider == 'custom_db':
+            return Response({'error': 'This clip is already stored in the Yazem vault.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if clip.destination_id == destination.id and clip.export_status in ('pending', 'processing'):
+            return Response({
+                'status': clip.export_status,
+                'destination_id': str(destination.id),
+                'message': 'Export is already queued.',
+            }, status=status.HTTP_202_ACCEPTED)
+
+        clip.destination = destination
+        clip.export_status = 'pending'
+        clip.export_error = ''
+        clip.save(update_fields=['destination', 'export_status', 'export_error', 'updated_at'])
+
+        try:
+            from .tasks import process_clip
+            process_clip.delay(str(clip.id))
+        except Exception as enqueue_error:
+            logger.warning('Celery enqueue failed for export of clip %s: %s', clip.id, enqueue_error)
+            try:
+                import threading
+                from .tasks import process_clip
+                threading.Thread(target=lambda: process_clip(str(clip.id)), daemon=True).start()
+            except Exception as thread_error:
+                logger.error('Could not start export for clip %s: %s', clip.id, thread_error)
+                clip.export_status = 'failed'
+                clip.export_error = 'Export could not be queued. Please try again.'
+                clip.save(update_fields=['export_status', 'export_error', 'updated_at'])
+                return Response({'error': clip.export_error}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        try:
+            invalidate_user_clips_feed_cache(request.user.id)
+        except Exception as exc:
+            logger.warning('Feed cache invalidation failed after export queue for clip %s: %s', clip.id, exc)
+
+        return Response({
+            'status': 'pending',
+            'destination_id': str(destination.id),
+            'destination_name': destination.name,
+            'message': f'Export queued for {destination.name}.',
+        }, status=status.HTTP_202_ACCEPTED)
+
+
 class ClipContentView(APIView):
     permission_classes = [IsAuthenticated]
 

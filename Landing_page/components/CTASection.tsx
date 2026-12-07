@@ -24,7 +24,7 @@ export default function CTASection() {
         </h2>
 
         <p className="font-inter text-sm sm:text-base text-on-surface-variant max-w-2xl mx-auto leading-relaxed">
-          Stop saving links into dead browser folders. Experience how intent-based capture and real-time syncing modernize your daily information ingestion.
+          Organize useful links by what you plan to do with them, then find them again in your Yazem vault.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
@@ -33,7 +33,7 @@ export default function CTASection() {
             className="h-11 px-7 rounded-full bg-primary text-white font-geist text-xs font-semibold inline-flex items-center gap-2 hover:bg-neutral-800 transition-all active:scale-[0.98] shadow-sm"
           >
             <span className="material-symbols-outlined text-[18px]">bolt</span>
-            <span>Get Started Free</span>
+            <span>Get Started</span>
           </a>
           <a
             href={APP_ROUTES.signIn}
@@ -44,21 +44,15 @@ export default function CTASection() {
           </a>
         </div>
 
-        {/* 3 Platforms Quick Badge Strip */}
         <div className="pt-6 flex flex-wrap items-center justify-center gap-4 text-xs font-code text-on-surface-variant">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Chrome &amp; Safari Extension</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+            <span>Edge + Firefox extensions planned for launch</span>
           </span>
           <span className="text-zinc-300">•</span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-            <span>Web App: app.save.io</span>
-          </span>
-          <span className="text-zinc-300">•</span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-            <span>iOS &amp; Android Flutter App</span>
+            <span>Yazem Web Vault</span>
           </span>
         </div>
       </div>

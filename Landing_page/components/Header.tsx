@@ -31,8 +31,8 @@ export default function Header() {
               Yazem
             </span>
           </a>
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-geist uppercase tracking-wider font-semibold bg-surface-container border border-surface-container-high text-on-surface-variant">
-            v2.4 Live
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-geist uppercase tracking-wider font-semibold bg-amber-50 border border-amber-200 text-amber-800">
+            Edge + Firefox planned
           </span>
         </div>
 

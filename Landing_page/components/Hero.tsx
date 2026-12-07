@@ -55,7 +55,7 @@ const previewFormats: Record<string, PreviewFormat> = {
     tags: ["$185k–$225k", "San Francisco / Remote", "Full-time", "Design Systems"],
     ctaLabel: "Add to Calendar & Apply",
     ctaIcon: "calendar_month",
-    summary: "Senior design opening requiring deep Figma tokens and workflow state experience. Auto-synced to your Jobs Tracker.",
+    summary: "Illustrative job preview. No application tracker is connected.",
     pageSnippet: {
       category: "Linear Careers · Product Design",
       subheading: "Help us build the tool that powers the next generation of software creators.",
@@ -78,7 +78,7 @@ const previewFormats: Record<string, PreviewFormat> = {
     tags: ["14 Pages PDF", "DeepMind / MIT", "8 Citations Extracted", "LaTeX Cached"],
     ctaLabel: "Save to Notion & Read",
     ctaIcon: "menu_book",
-    summary: "Extracts all 4 mathematical equations, abstract, and authors into structured Markdown blocks for Obsidian & Notion.",
+    summary: "Illustrative research preview showing how a paper record might be organized.",
     pageSnippet: {
       category: "Computer Science · Artificial Intelligence",
       subheading: "Empirical verification of cross-entropy decay as function of planning horizon depth.",
@@ -101,7 +101,7 @@ const previewFormats: Record<string, PreviewFormat> = {
     tags: ["1080p60", "AI Keyframe: 12:15", "Full Transcript Cached", "Raft Consensus"],
     ctaLabel: "Resume at Key Chapter",
     ctaIcon: "play_arrow",
-    summary: "Video timeline unrolled with automatic chapter extraction and timestamp bookmarking at partition log replication.",
+    summary: "Illustrative media preview with example chapter and timestamp information.",
     pageSnippet: {
       category: "Systems Engineering Keynote · SF Tech 2026",
       subheading: "Distributed consensus, zero-copy serialization, and fault-tolerant agent mesh topologies.",
@@ -124,7 +124,7 @@ const previewFormats: Record<string, PreviewFormat> = {
     tags: ["High Signal", "68k Likes", "Code Snippets Included", "98% Positive"],
     ctaLabel: "Save Unrolled Thread",
     ctaIcon: "bookmark",
-    summary: "Unrolls entire multi-author conversation into clean Markdown without ads, sidebars, or login paywalls.",
+    summary: "Illustrative thread preview with sample tags and engagement details.",
     pageSnippet: {
       category: "AI Research & Systems Architecture",
       subheading: "Why prompting is programming, and how compilers are evolving into probabilistic synthesizers.",
@@ -147,7 +147,7 @@ const previewFormats: Record<string, PreviewFormat> = {
     tags: ["Save $720/yr", "40% Active Discount", "Stripe Verified", "Invoice Sync"],
     ctaLabel: "Set Price Drop Alert",
     ctaIcon: "notifications_active",
-    summary: "Monitors checkout links and pricing plans; pushes a notification before renewal or discount windows close.",
+    summary: "Illustrative pricing-page preview. No checkout monitoring or price alert is active.",
     pageSnippet: {
       category: "Enterprise Billing & Licensing",
       subheading: "Secure payment gateway with automatic tax receipt capture and expense categorizing.",
@@ -160,23 +160,23 @@ const PHASES = [
   {
     id: 1 as PhaseId,
     num: "01",
-    label: "ONE-CLICK CAPTURE",
-    sublabel: "Alt + S Instant Capture",
-    badge: "140ms Native DOM Grab",
+    label: "EXTENSION CAPTURE PREVIEW",
+    sublabel: "Edge and Firefox extensions are planned, not available yet",
+    badge: "Illustrative preview",
   },
   {
     id: 2 as PhaseId,
     num: "02",
-    label: "AI INTENT ENGINE",
-    sublabel: "Action Intent Classification",
-    badge: "Action-Driven Categorization",
+    label: "ACTION-INTENT PREVIEW",
+    sublabel: "Example action label",
+    badge: "Illustrative preview",
   },
   {
     id: 3 as PhaseId,
     num: "03",
-    label: "BI-DIRECTIONAL SYNC",
-    sublabel: "Notion & Sheets Live Stream",
-    badge: "Zero-Latency Two-Way Push",
+    label: "DESTINATION PREVIEW",
+    sublabel: "Example screens only; no external service is connected",
+    badge: "Illustrative preview",
   },
 ];
 
@@ -263,7 +263,7 @@ export default function Hero() {
 
           <div className="lg:col-span-4 flex flex-col justify-end space-y-6">
             <p className="font-inter text-sm md:text-base text-on-surface-variant leading-relaxed">
-              Traditional bookmark managers sort by media format. Yazem organizes by action intent—automatically routing to Notion and Google Sheets while rendering clips as they appear in their native apps.
+              Yazem is designed to organize saved links around the action you have in mind. This walkthrough uses sample content; browser extensions and connected-service exports are not available yet.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <a
@@ -271,7 +271,7 @@ export default function Hero() {
                 className="h-10 px-5 rounded-full bg-primary text-white font-geist text-xs font-medium inline-flex items-center gap-2 hover:bg-neutral-800 transition-all duration-150 active:scale-[0.98] shadow-sm"
               >
                 <span className="material-symbols-outlined text-[18px]">bolt</span>
-                <span>Get Started Free</span>
+                <span>Get Started</span>
               </a>
               <a
                 href={APP_ROUTES.signIn}
@@ -312,22 +312,21 @@ export default function Hero() {
               <span className="truncate">{current.url}</span>
             </div>
 
-            {/* Right Controls: Linear Live Status & Video Walkthrough Toggle */}
+            {/* Preview label and walkthrough control */}
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 onClick={() => setShowVideoModal(true)}
                 className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 text-[11px] font-geist font-medium transition-all shadow-xs cursor-pointer active:scale-95"
-                title="Watch interactive product walkthrough"
+                title="View an illustrative product preview"
               >
                 <span className="material-symbols-outlined text-[15px] text-amber-400">play_circle</span>
-                <span>Watch Demo</span>
+                <span>View Preview</span>
               </button>
 
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-code text-emerald-800">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="hidden md:inline">Zero-Loss</span>
-                <span>Live</span>
-              </span>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-code text-emerald-800">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span>Illustrative sample</span>
+              </div>
             </div>
           </div>
 
@@ -409,7 +408,7 @@ export default function Hero() {
                     <span className="h-3 w-[1px] bg-zinc-200" />
                     <span className="text-emerald-700 font-code text-[11px] font-medium flex items-center gap-1">
                       <span className="material-symbols-outlined text-[14px]">check_circle</span>
-                      Captured in 140ms
+                      Example preview
                     </span>
                   </div>
                 </div>
@@ -417,7 +416,7 @@ export default function Hero() {
             )}
 
             {/* ========================================================== */}
-            {/* PHASE 2: AI ACTION INTENT ENGINE                           */}
+            {/* PHASE 2: ACTION-INTENT PREVIEW                            */}
             {/* ========================================================== */}
             {currentPhase === 2 && (
               <div className="relative z-10 w-full max-w-2xl rounded-2xl bg-white border border-zinc-200/90 p-6 sm:p-8 shadow-[0_16px_40px_-8px_rgba(17,17,17,0.08)] space-y-5 animate-in fade-in zoom-in-95 duration-300">
@@ -489,26 +488,26 @@ export default function Hero() {
                     <span className="material-symbols-outlined text-[17px]">
                       {actionTriggered ? "check_circle" : current.ctaIcon}
                     </span>
-                    <span>{actionTriggered ? "Action Scheduled!" : current.ctaLabel}</span>
+                    <span>{actionTriggered ? "Preview shown" : current.ctaLabel}</span>
                   </button>
 
                   <span className="text-xs font-code text-zinc-400">
-                    Auto-categorized by Gemini 1.5
+                    Illustrative intent preview
                   </span>
                 </div>
               </div>
             )}
 
-            {/* ========================================================== */}
-            {/* PHASE 3: BI-DIRECTIONAL AUTO-SYNC (Notion & Google Sheets) */}
-            {/* ========================================================== */}
+            {/* ============================================================ */}
+            {/* PHASE 3: ILLUSTRATIVE DESTINATION PREVIEW                   */}
+            {/* ============================================================ */}
             {currentPhase === 3 && (
               <div className="relative z-10 w-full max-w-3xl rounded-2xl bg-white border border-zinc-200/90 p-6 sm:p-8 shadow-[0_16px_40px_-8px_rgba(17,17,17,0.08)] space-y-5 animate-in fade-in zoom-in-95 duration-300">
                 {/* Destination Selector Tabs */}
                 <div className="flex items-center justify-between pb-3 border-b border-zinc-100 flex-wrap gap-3">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-geist font-medium text-zinc-500">
-                      Live Destination:
+                      Example destination:
                     </span>
                     <div className="inline-flex p-1 rounded-xl bg-zinc-100 border border-zinc-200">
                       <button
@@ -537,8 +536,8 @@ export default function Hero() {
                   </div>
 
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-code text-emerald-800">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                    <span>2-Way Sync Active · 24ms</span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span>Example flow only</span>
                   </span>
                 </div>
 
@@ -549,7 +548,7 @@ export default function Hero() {
                       <span className="col-span-5">Title</span>
                       <span className="col-span-2">Intent</span>
                       <span className="col-span-3">Tags / Deadline</span>
-                      <span className="col-span-2 text-right">Sync Status</span>
+                      <span className="col-span-2 text-right">Preview Status</span>
                     </div>
                     <div className="grid grid-cols-12 gap-2 items-center py-2 text-zinc-800">
                       <span className="col-span-5 font-semibold truncate flex items-center gap-1.5">
@@ -566,7 +565,7 @@ export default function Hero() {
                       </span>
                       <span className="col-span-2 text-right text-emerald-600 font-code font-semibold flex items-center justify-end gap-1">
                         <span className="material-symbols-outlined text-[14px]">sync</span>
-                        <span>Synced</span>
+                        <span>Preview</span>
                       </span>
                     </div>
                   </div>
@@ -595,7 +594,7 @@ export default function Hero() {
                       </span>
                       <span className="col-span-3 text-emerald-600 font-semibold flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        <span>Connected (Live)</span>
+                        <span>Preview only</span>
                       </span>
                     </div>
                   </div>
@@ -606,13 +605,13 @@ export default function Hero() {
                   <div className="flex items-center gap-2">
                     <NotionLogo size={14} />
                     <GoogleSheetsLogo size={14} />
-                    <span>Edits made in Notion or Sheets reflect in Yazem Vault instantly.</span>
+                    <span>This mockup does not connect to or sync with an external service.</span>
                   </div>
                   <a
                     href={APP_ROUTES.signUp}
                     className="text-primary font-semibold hover:underline flex items-center gap-1"
                   >
-                    <span>Connect your workspace</span>
+                    <span>Explore the Yazem web app</span>
                     <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
                   </a>
                 </div>
@@ -678,7 +677,7 @@ export default function Hero() {
                         {p.num}
                       </span>
                       <span className="hidden sm:inline font-geist text-[10px] uppercase tracking-wider text-zinc-400">
-                        {p.id === 1 ? "140ms" : p.id === 2 ? "Gemini" : "2-Way"}
+                        {p.id === 1 ? "Planned" : p.id === 2 ? "Preview" : "Example"}
                       </span>
                     </div>
 
@@ -757,15 +756,14 @@ export default function Hero() {
                 Yazem Action-Oriented Knowledge Vault
               </h4>
               <p className="font-inter text-xs text-zinc-400 max-w-md">
-                1-Click Save with Browser Extension · AI Action Intent Extraction · Bi-Directional
-                Live Sync to Notion & Google Sheets.
+                This walkthrough uses sample content only. Edge and Firefox extensions and connected-service sync are not yet available.
               </p>
               <div className="mt-6 flex items-center gap-3">
                 <a
                   href={APP_ROUTES.signUp}
                   className="px-5 py-2.5 rounded-full bg-primary text-white font-geist text-xs font-semibold hover:bg-neutral-800 transition-all"
                 >
-                  Try Yazem Free
+                  Explore Yazem
                 </a>
                 <button
                   onClick={() => setShowVideoModal(false)}

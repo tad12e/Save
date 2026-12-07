@@ -517,7 +517,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
             </div>
             <button
               onClick={toggleExtensionWidget}
-              title="Toggle Clipper Extension"
+              title="Toggle Yazem Extension Preview"
               className={`transition-colors ${
                 isDark ? 'text-[#878787] hover:text-white' : 'text-slate-400 hover:text-slate-700'
               }`}
@@ -525,26 +525,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
               <ChevronsUpDown className="w-4 h-4" />
             </button>
           </div>
-          <div className="flex items-center justify-between px-2 py-1">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#3FE769] opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#3FE769]"></span>
-              </span>
-              <span
-                className={`text-[11px] leading-[14px] ${
-                  isDark ? 'text-[#878787]' : 'text-slate-500'
-                }`}
-              >
-                Cloud Synced
-              </span>
-            </div>
-            <span
-              className={`text-[11px] leading-[14px] ${
-                isDark ? 'text-[#666666]' : 'text-slate-400'
-              }`}
-            >
-              Just now
+          <div className="px-2 py-1">
+            <span className={`text-[11px] leading-[14px] ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>
+              Workspace
             </span>
           </div>
         </div>

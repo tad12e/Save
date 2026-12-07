@@ -230,10 +230,7 @@ class YouTubeMusicAdapter(BaseDestinationAdapter):
             except Exception as exc:
                 return {'success': False, 'error': f"YouTube API test failed: {str(exc)}"}
 
-        # If no custom API key is set, YouTube Music is in Direct Web/Deep-Link mode (0 setup required)
         return {
-            'success': True,
-            'status_code': 200,
-            'latency_ms': 5,
-            'message': 'YouTube Music Direct Web streaming resolver active (no API key required).',
+            'success': False,
+            'error': 'No YouTube API credentials are configured; a connection test is unavailable.',
         }

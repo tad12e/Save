@@ -16,8 +16,7 @@ export const HourlyHeatmap: React.FC<HourlyHeatmapProps> = ({
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const hours = Array.from({ length: 24 }, (_, i) => i);
 
-  // Peak window calculation & fallback
-  const peakWindow = hourlyData?.peak_window || 'Peak Window: 2:00 PM – 4:00 PM';
+  const peakWindow = hourlyData?.peak_window || 'No activity data yet';
 
   // Intensity color generator with Web tokens
   const getCellColor = (count: number) => {
@@ -36,20 +35,11 @@ export const HourlyHeatmap: React.FC<HourlyHeatmapProps> = ({
     }
   };
 
-  // Find count for specific day and hour (with deterministic fallback)
   const getCellData = (dayName: string, hour: number) => {
-    if (hourlyData?.grid_7x24 && hourlyData.grid_7x24.length > 0) {
-      const found = hourlyData.grid_7x24.find(
-        (g) => g.day === dayName && g.hour === hour
-      );
-      if (found) return found.count;
-    }
-    // High-activity simulated pattern for 6am - 11pm
-    if (hour >= 9 && hour <= 11) return (dayName === 'Sat' || dayName === 'Sun') ? 3 : 7;
-    if (hour >= 14 && hour <= 16) return (dayName === 'Sat' || dayName === 'Sun') ? 4 : 9;
-    if (hour >= 18 && hour <= 21) return 5;
-    if (hour >= 6 && hour <= 23) return 2;
-    return 0;
+    const found = hourlyData?.grid_7x24?.find(
+      (cell) => cell.day === dayName && cell.hour === hour
+    );
+    return found?.count ?? 0;
   };
 
   return (

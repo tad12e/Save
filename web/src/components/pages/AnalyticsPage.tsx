@@ -743,7 +743,6 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ clips = [], destin
 
             {/* 8. Predictive AI Trajectory & Opportunity Signals */}
             <PredictiveForecast
-              forecastData={data.predictive_forecast}
               clips={clips}
               isDark={isDark}
             />
