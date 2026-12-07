@@ -5,6 +5,7 @@ from django.test.utils import override_settings
 
 from apps.users.models import CustomUser
 from apps.users.serializers import GoogleAuthSerializer
+from apps.users.services.google_auth import GoogleTokenVerificationError, verify_google_access_token
 from apps.users.services.otp import send_otp_email
 from config.settings import _default_email_backend
 
@@ -58,6 +59,13 @@ class OTPEmailDeliveryTests(SimpleTestCase):
 		issue_and_send_otp(user)
 
 		delay_mock.assert_called_once_with('00000000-0000-0000-0000-000000000001', '987654')
+
+
+class GoogleTokenVerificationTests(SimpleTestCase):
+	@override_settings(GOOGLE_CLIENT_ID='')
+	def test_google_auth_requires_configured_client_id(self):
+		with self.assertRaisesRegex(GoogleTokenVerificationError, 'not configured'):
+			verify_google_access_token('unused-token')
 
 
 class GoogleAuthSerializerTests(TestCase):

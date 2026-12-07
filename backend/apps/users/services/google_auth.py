@@ -17,6 +17,10 @@ class GoogleTokenVerificationError(Exception):
 
 
 def verify_google_access_token(access_token):
+    client_id = getattr(settings, 'GOOGLE_CLIENT_ID', '').strip()
+    if not client_id:
+        raise GoogleTokenVerificationError('Google sign-in is not configured on the server.')
+
     query = urllib.parse.urlencode({'access_token': access_token})
     url = f'{GOOGLE_TOKENINFO_URL}?{query}'
 
@@ -31,8 +35,7 @@ def verify_google_access_token(access_token):
     if token_data.get('error'):
         raise GoogleTokenVerificationError('Invalid or expired Google access token.')
 
-    client_id = getattr(settings, 'GOOGLE_CLIENT_ID', None)
-    if client_id and token_data.get('aud') != client_id:
+    if token_data.get('aud') != client_id:
         raise GoogleTokenVerificationError('Google access token audience mismatch.')
 
     if token_data.get('email_verified') not in (True, 'true'):

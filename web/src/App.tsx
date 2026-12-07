@@ -777,9 +777,19 @@ export default function App() {
         isOpen={showAuthModal}
         initialMode={authInitialMode}
         theme={theme}
-        onClose={() => {
+        onClose={(reason) => {
           setShowAuthModal(false);
-          if (window.location.pathname.includes('/login') || window.location.pathname.includes('/signup')) {
+          const authRoutePattern = /(^|\/)(login|signin|signup|register)(\/|$)/i;
+          const authQuery = new URLSearchParams(window.location.search).get('auth')?.toLowerCase();
+          const isAuthEntryRoute =
+            authRoutePattern.test(window.location.pathname) ||
+            authRoutePattern.test(window.location.hash) ||
+            ['login', 'signin', 'signup', 'register'].includes(authQuery ?? '');
+
+          if (!isAuthEntryRoute) return;
+          if (reason === 'dismiss') {
+            window.location.replace(import.meta.env.VITE_LANDING_PAGE_URL?.trim() || '/');
+          } else {
             window.history.replaceState(null, '', '/app');
           }
         }}

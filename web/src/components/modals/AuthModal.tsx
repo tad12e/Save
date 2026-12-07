@@ -11,11 +11,12 @@ import {
   RefreshCw,
   ShieldCheck
 } from 'lucide-react';
+import { GoogleIcon } from '../BrandIcons';
 import { signupBackend, signinBackend, verifyOTPBackend, resendOTPBackend, googleAuthBackend } from '../../lib/api';
 
 interface AuthModalProps {
   isOpen: boolean;
-  onClose: () => void;
+  onClose: (reason: 'dismiss' | 'success') => void;
   onAuthSuccess: (userData: any, tokens: { access: string; refresh: string }) => void;
   initialMode?: 'SIGNIN' | 'SIGNUP';
   theme?: 'light' | 'dark' | 'terminal';
@@ -42,7 +43,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   authSuccessRef.current = onAuthSuccess;
   onCloseRef.current = onClose;
   const [googleReady, setGoogleReady] = useState(false);
-  const googleClientId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID as string | undefined;
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
 
   useEffect(() => {
     if (!isOpen || mode !== 'SIGNIN' || !googleClientId) return;
@@ -68,7 +69,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               throw new Error('Google sign-in returned an incomplete response.');
             }
             authSuccessRef.current(result.user, { access: result.access, refresh: result.refresh });
-            onCloseRef.current();
+            onCloseRef.current('success');
           } catch (error) {
             setErrorMsg(error instanceof Error ? error.message : 'Google sign-in failed.');
           } finally {
@@ -127,7 +128,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     try {
       const res = await signinBackend({ email, password });
       onAuthSuccess(res.user, { access: res.access, refresh: res.refresh });
-      onClose();
+      onClose('success');
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to sign in');
     } finally {
@@ -157,7 +158,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     try {
       const res = await verifyOTPBackend({ email, otp });
       onAuthSuccess(res.user, { access: res.access, refresh: res.refresh });
-      onClose();
+      onClose('success');
     } catch (err: any) {
       setErrorMsg(err.message || 'Invalid or expired OTP code');
     } finally {
@@ -195,7 +196,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Close Button */}
         <button
-          onClick={onClose}
+          onClick={() => onClose('dismiss')}
           aria-label="Close dialog"
           className={`absolute right-4 top-4 w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer z-20 ${
             isDark 
@@ -316,19 +317,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <span>OR CONTINUE WITH</span>
                 <span className={`h-px flex-1 ${isDark ? 'bg-[#262626]' : 'bg-slate-200'}`} />
               </div>
-              {googleClientId ? (
-                <button
-                  type="button"
-                  disabled={!googleReady || loading}
-                  onClick={() => googleTokenClient.current?.requestAccessToken({ prompt: 'select_account' })}
-                  className={`w-full py-3 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${isDark ? 'border-[#262626] text-white hover:bg-[#161616]' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
-                >
-                  Continue with Google
-                </button>
-              ) : (
-                <button type="button" disabled className={`w-full py-3 rounded-xl border text-xs font-semibold opacity-60 cursor-not-allowed ${isDark ? 'border-[#262626] text-[#878787]' : 'border-slate-200 text-slate-500'}`}>
-                  Google sign-in is not configured yet
-                </button>
+              <button
+                type="button"
+                disabled={!googleClientId || !googleReady || loading}
+                onClick={() => googleTokenClient.current?.requestAccessToken({ prompt: 'select_account' })}
+                className={`w-full py-3 rounded-xl border text-xs font-semibold transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${isDark ? 'border-[#262626] text-white hover:bg-[#161616]' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
+              >
+                <GoogleIcon className="w-4 h-4" />
+                <span>{googleClientId && !googleReady ? 'Loading Google sign-in…' : 'Continue with Google'}</span>
+              </button>
+              {!googleClientId && (
+                <p className={`text-center text-[11px] ${isDark ? 'text-[#878787]' : 'text-slate-500'}`}>
+                  Google sign-in isn’t configured for this build yet.
+                </p>
               )}
             </div>
 
